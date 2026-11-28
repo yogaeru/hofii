@@ -24,20 +24,22 @@ export async function switchCommand(configDir: string) {
   await runScan(); // scan system environment
 
   // parse and validate config
-  const parsedConfig = await validateCommand(configPath);
-  if (!parsedConfig) {
+  const [validatedConfig, diffValidatedConfig] =
+    (await validateCommand(configPath)) ?? [];
+  
+  if (!validatedConfig || !diffValidatedConfig) {
     process.exitCode = 1;
+    clack.log.error("Failed to parse or validate config");
     return;
   }
 
-  setHofiEnv("general", deepmerge(parsedConfig.general, { backup: true }));
-  if (parsedConfig.pacman?.aur_helper) {
-    setHofiEnv("helperAur", parsedConfig.pacman.aur_helper);
+  setHofiEnv("general", deepmerge(validatedConfig.general, { backup: true }));
+  if (validatedConfig.pacman?.aur_helper) {
+    setHofiEnv("helperAur", validatedConfig.pacman.aur_helper);
   }
 
   // diff config and apply config changes
-  const diffConfigRes = diffConfig(parsedConfig);
-  const diffString = buildDiffString(diffConfigRes);
+  const diffString = buildDiffString(diffValidatedConfig);
 
   // Print the diff string to the console for review
   // clack.note(JSON.stringify(parsedConfig, null, 2), "Parsed Config Response");
@@ -54,8 +56,8 @@ export async function switchCommand(configDir: string) {
     return;
   }
 
-  await applySymlinks(diffConfigRes.symlinks);
-  await applyRepositories(diffConfigRes.repositories, parsedConfig);
-  await installPackages(diffConfigRes.packages);
-  setMetadata("general", parsedConfig.general);
+  await applySymlinks(diffValidatedConfig.symlinks);
+  await applyRepositories(diffValidatedConfig.repositories, validatedConfig);
+  await installPackages(diffValidatedConfig.packages);
+  setMetadata("general", validatedConfig.general);
 }

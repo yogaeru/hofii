@@ -5,9 +5,13 @@ import * as clack from "@clack/prompts";
 import { expandPath } from "#/utils/path";
 import { ConfigSchema } from "#/core/config/schema";
 import { parseConfigTOML } from "#/core/config/parser";
+import { symlinkValidation } from "#/utils/validation";
+import { diffConfig } from "#/core/diff";
+import type { DiffConfigResponse } from "#/types/core";
 
-export async function validateCommand(path: string) {
-  let validatedConfig: ConfigSchema;
+export async function validateCommand(
+  path: string,
+): Promise<[ConfigSchema, DiffConfigResponse] | undefined> {
   const expandedPath = expandPath(path);
   const absPath = (await fs.stat(expandedPath)).isDirectory()
     ? pathModule.join(expandedPath, "config.toml")
@@ -19,14 +23,17 @@ export async function validateCommand(path: string) {
 
   try {
     const config = await parseConfigTOML(absPath);
-    validatedConfig = v.parse(ConfigSchema, config);
+    const validatedConfig = v.parse(ConfigSchema, config);
+    const diffValidatedConfig = diffConfig(validatedConfig);
+
+    symlinkValidation(diffValidatedConfig.symlinks);
     // clack.note(JSON.stringify(validatedConfig, null, 2));
+    //
+    spinner.stop("Successfully validated with no errors!");
+    return [validatedConfig, diffValidatedConfig];
   } catch (e) {
     clack.log.error(e instanceof Error ? e.message : String(e));
     spinner.stop("Validation failed");
-    return;
+    return ;
   }
-
-  spinner.stop("Successfully validated with no errors!");
-  return validatedConfig;
 }

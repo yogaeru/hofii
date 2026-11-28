@@ -13,7 +13,7 @@ import { getMetadata, setMetadata } from "#/data/metadata";
 
 import type { ConfigSymlinks } from "./config/schema";
 
-interface SymlinksArgument {
+export interface SymlinksArgument {
   added: ConfigSymlinks;
   removed: ConfigSymlinks;
 }
@@ -67,11 +67,16 @@ export async function applySymlinks(symlinks: SymlinksArgument) {
     const rejectedAddedRes = getRejectedSettled(
       await Promise.allSettled(
         added.map(async (link) => {
-          const info = await getFileInfo(link.target);
+          const sourceInfo = await getFileInfo(link.source);
+          if (!sourceInfo) {
+            clack.log.warn(`Source ${link.source} not found, Skipping`);
+            return;
+          };
+          const infoTarget = await getFileInfo(link.target);
 
-          if (info) {
+          if (infoTarget) {
             // If the target is a symbolic link and the source matches, recreate it
-            if (info.isSymbolicLink()) {
+            if (infoTarget.isSymbolicLink()) {
               const sourceLink = await fs.readlink(link.target);
               if (sourceLink === link.source) {
                 await removeSymlink(link.target, link.sudo);
@@ -128,7 +133,8 @@ export async function applySymlinks(symlinks: SymlinksArgument) {
     const existingSymlinks = existingConfig.symlinks ?? [];
     const updatedSymlinks = existingSymlinks
       .filter(
-        (link) => !succesfullyRemovedSymlinks.some((l) => isDeepStrictEqual(l, link)),
+        (link) =>
+          !succesfullyRemovedSymlinks.some((l) => isDeepStrictEqual(l, link)),
       )
       .concat(succesfullyAppliedSymlinks);
 
