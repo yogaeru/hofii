@@ -1,5 +1,6 @@
 {
   "name": "hofii",
+  "version": "0.2.1",
   "description": "An orchestration tools for manage dotfiles and packages",
   "type": "module",
   "repository": {
@@ -13,13 +14,20 @@
     "dist"
   ],
   "scripts": {
-    "dev": "tsx index.ts",
-    "scan": "tsx index.ts scan",
-    "validate": "tsx index.ts validate",
-    "switch": "tsx index.ts switch",
-    "build": "tsc --noEmit && esbuild index.ts --bundle --platform=node --format=esm --external:execa --outfile=dist/main.js"
+    "dev": "tsx src/cli.ts",
+    "scan": "tsx src/cli.ts scan",
+    "validate": "tsx src/cli.ts validate",
+    "diff": "tsx src/cli.ts diff",
+    "status": "tsx src/cli.ts status",
+    "switch": "tsx src/cli.ts switch",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "format": "biome format --write .",
+    "test": "tsx --test \"tests/**/*.test.ts\"",
+    "build": "tsc --noEmit && esbuild src/cli.ts --bundle --platform=node --format=esm --external:execa --outfile=dist/main.js"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.9",
     "@types/node": "^22.0.0",
     "esbuild": "^0.25.0",
     "tsx": "^4.19.0",
