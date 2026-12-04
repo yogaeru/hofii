@@ -1,33 +1,93 @@
-import * as clack from "@clack/prompts";
+/**
+ * Repository and remote management module.
+ *
+ * Applies Flatpak remotes (deriving names from remote URLs) and DNF
+ * repositories (RPM Fusion, Terra, COPR, and custom `.repo` URLs) with safe
+ * execution, updating `hofii-lock.json` only with repositories that succeeded.
+ */
 
-import type {
-  ConfigDnf,
-  ConfigFlatpak,
-  FlatpakRemote,
-} from "./config/schema";
-import type { DnfRepository, DiffRepositoriesResponse } from "#/types/core";
+import path from "node:path";
+import * as clack from "@clack/prompts";
 import { getHofiEnv } from "#/data/env";
 import { getMetadata, setMetadata } from "#/data/metadata";
+import type {
+  DiffRepositoriesResponse,
+  DnfRepository,
+  FlatpakRepository,
+} from "#/types/core";
 import { spawn } from "#/utils/spawn";
+import type { ConfigDnf, ConfigFlatpak } from "./config/schema";
+import { type ExecutionReport, errorManager, type SkipEntry } from "./errors";
 
-const FLATHUB: FlatpakRemote = {
-  name: "flathub",
-  url: "https://flathub.org/repo/flathub.flatpakrepo",
-};
+/** Default Flathub repository URL used when Flatpak is enabled without explicit remotes. */
+export const DEFAULT_FLATHUB_URL =
+  "https://flathub.org/repo/flathub.flatpakrepo";
 
+/**
+ * Derive a deterministic, filesystem/CLI-safe remote name from a repository URL
+ * (for example `https://flathub.org/repo/flathub.flatpakrepo` -> `"flathub"`).
+ *
+ * @param url - Repository or `.flatpakrepo` URL.
+ * @returns Sanitized remote identifier.
+ */
+export function deriveRemoteName(url: string): string {
+  try {
+    const parsed = new URL(url);
+    const baseName = path.posix.basename(parsed.pathname);
+    const stripped = baseName.replace(/\.(flatpakrepo|repo)$/i, "");
+    const candidate = stripped && stripped !== "/" ? stripped : parsed.hostname;
+    const sanitized = candidate
+      .replace(/[^A-Za-z0-9._-]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+    return sanitized || "remote";
+  } catch {
+    return (
+      url.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "remote"
+    );
+  }
+}
+
+/**
+ * Return CLI scope flags for Flatpak commands (`["--user"]` or `[]` for system scope).
+ *
+ * @param scope - Configured Flatpak scope.
+ * @returns Array of Flatpak scope flags.
+ */
 function flatpakScopeArgs(scope: "user" | "system" | undefined) {
   return scope === "user" ? ["--user"] : [];
 }
 
-async function getFlatpakRemotes(scope: "user" | "system" | undefined) {
+/**
+ * List currently configured Flatpak remote names on the host for a given scope.
+ *
+ * @param scope - Flatpak scope (`"user"` or `"system"`).
+ * @returns Set of configured remote names.
+ */
+export async function getFlatpakRemotes(
+  scope: "user" | "system" | undefined,
+): Promise<Set<string>> {
   const { stdout } = await spawn({
     cmd: ["flatpak", ...flatpakScopeArgs(scope), "remotes", "--columns=name"],
     opt: { stdout: "pipe" },
   });
-  return new Set((stdout ?? "").split(/\r?\n/).map((name) => name.trim()).filter(Boolean));
+  return new Set(
+    (stdout ?? "")
+      .split(/\r?\n/)
+      .map((name) => name.trim())
+      .filter(Boolean),
+  );
 }
 
-async function applyFlatpakRemote(remote: FlatpakRemote, scope: "user" | "system" | undefined) {
+/**
+ * Add a Flatpak remote using `flatpak remote-add --if-not-exists`.
+ *
+ * @param remote - Derived remote `{ name, url }` pair.
+ * @param scope - Target Flatpak scope.
+ */
+async function applyFlatpakRemote(
+  remote: FlatpakRepository,
+  scope: "user" | "system" | undefined,
+) {
   await spawn({
     cmd: [
       "flatpak",
@@ -41,82 +101,133 @@ async function applyFlatpakRemote(remote: FlatpakRemote, scope: "user" | "system
   });
 }
 
+/**
+ * Remove a Flatpak remote using `flatpak remote-delete`.
+ *
+ * @param remote - Derived remote `{ name, url }` pair.
+ * @param scope - Target Flatpak scope.
+ */
 async function removeFlatpakRemote(
-  remote: FlatpakRemote,
+  remote: FlatpakRepository,
   scope: "user" | "system" | undefined,
 ) {
   await spawn({
-    cmd: [
-      "flatpak",
-      ...flatpakScopeArgs(scope),
-      "remote-delete",
-      remote.name,
-    ],
+    cmd: ["flatpak", ...flatpakScopeArgs(scope), "remote-delete", remote.name],
     errMsg: `Failed to remove Flatpak remote ${remote.name}`,
   });
 }
 
+/**
+ * Apply added and removed Flatpak remotes with safe execution and update Flatpak metadata.
+ *
+ * @param diff - Added and removed Flatpak repositories.
+ * @param config - Target Flatpak config section.
+ * @returns `ExecutionReport` of applied and skipped remote URLs.
+ */
 async function applyFlatpak(
   diff: DiffRepositoriesResponse["flatpak"],
   config: ConfigFlatpak | undefined,
-) {
-  if (!getHofiEnv("flatpak")) return false;
+): Promise<ExecutionReport<string>> {
+  const appliedList: string[] = [];
+  const skipped: SkipEntry[] = [];
+
+  if (!getHofiEnv("flatpak")) {
+    return { applied: appliedList, skipped };
+  }
+
   const previous = getMetadata().flatpak;
   const scope = config?.scope ?? previous?.scope ?? "system";
-  const configured = config?.enabled
+  const configuredUrls = config?.enabled
     ? config.remotes?.length
-      ? config.remotes
-      : [FLATHUB]
+      ? [...new Set(config.remotes)]
+      : [DEFAULT_FLATHUB_URL]
     : [];
-  const installed = await getFlatpakRemotes(scope);
-  const applied = [...(previous?.remotes ?? [])];
+  const configured = configuredUrls.map((url) => ({
+    name: deriveRemoteName(url),
+    url,
+  }));
+
+  let installed: Set<string>;
+  try {
+    installed = await getFlatpakRemotes(scope);
+  } catch (error) {
+    skipped.push(
+      errorManager.handleSafe(error, "flatpak remotes", "repository"),
+    );
+    return { applied: appliedList, skipped };
+  }
+
+  const stateRemotes = [...(previous?.remotes ?? [])];
 
   for (const remote of configured) {
     if (installed.has(remote.name)) {
-      if (!applied.some((item) => item.name === remote.name)) applied.push(remote);
+      if (!stateRemotes.includes(remote.url)) {
+        stateRemotes.push(remote.url);
+      }
       continue;
     }
-    if (!(diff.added ?? []).some((item) => item.name === remote.name)) continue;
+    if (!diff.added.some((item) => item.url === remote.url)) continue;
     try {
       await applyFlatpakRemote(remote, scope);
-      applied.push(remote);
+      stateRemotes.push(remote.url);
+      appliedList.push(remote.url);
       clack.log.success(`Added Flatpak remote ${remote.name}`);
     } catch (error) {
-      clack.log.error(error instanceof Error ? error.message : String(error));
+      skipped.push(
+        errorManager.handleSafe(error, `flatpak:${remote.name}`, "repository"),
+      );
     }
   }
 
-  for (const remote of diff.removed ?? []) {
+  for (const remote of diff.removed) {
     try {
       await removeFlatpakRemote(remote, previous?.scope ?? scope);
-      const index = applied.findIndex((item) => item.name === remote.name);
-      if (index >= 0) applied.splice(index, 1);
+      const index = stateRemotes.indexOf(remote.url);
+      if (index >= 0) stateRemotes.splice(index, 1);
+      appliedList.push(remote.url);
       clack.log.success(`Removed Flatpak remote ${remote.name}`);
     } catch (error) {
-      clack.log.error(error instanceof Error ? error.message : String(error));
+      skipped.push(
+        errorManager.handleSafe(error, `flatpak:${remote.name}`, "repository"),
+      );
     }
   }
 
-  if (applied.length === 0 && !previous?.remotes?.length) return false;
-  setMetadata("flatpak", {
-    ...(config ?? {}),
-    enabled: Boolean(config?.enabled) || applied.length > 0,
-    scope,
-    remotes: applied,
-  });
-  return applied.length > 0 || (previous?.remotes?.length ?? 0) > 0;
+  if (stateRemotes.length > 0 || (previous?.remotes?.length ?? 0) > 0) {
+    setMetadata("flatpak", {
+      ...(config ?? {}),
+      enabled: Boolean(config?.enabled) || stateRemotes.length > 0,
+      scope,
+      remotes: stateRemotes,
+    });
+  }
+
+  return { applied: appliedList, skipped };
 }
 
+/**
+ * Query the current Fedora release version number via `rpm -E %fedora`.
+ *
+ * @returns Numeric Fedora release string (e.g. `"41"`).
+ * @throws {Error} When the Fedora release cannot be determined.
+ */
 async function rpmRelease() {
   const { stdout } = await spawn({
     cmd: ["rpm", "-E", "%fedora"],
     opt: { stdout: "pipe" },
   });
-  const release =   (stdout ?? "").trim();
-  if (!/^\d+$/.test(release)) throw new Error("Unable to determine Fedora release");
+  const release = (stdout ?? "").trim();
+  if (!/^\d+$/.test(release)) {
+    throw new Error("Unable to determine Fedora release");
+  }
   return release;
 }
 
+/**
+ * Enable a single DNF repository (`rpmfusion`, `terra`, `copr`, or custom `.repo` URL).
+ *
+ * @param repo - Typed DNF repository descriptor.
+ */
 async function applyDnfRepo(repo: DnfRepository) {
   if (repo.kind === "rpmfusion") {
     const release = await rpmRelease();
@@ -167,11 +278,24 @@ async function applyDnfRepo(repo: DnfRepository) {
   });
 }
 
+/**
+ * Apply DNF repository additions with safe execution and persist applied entries in metadata.
+ *
+ * @param diff - Added and removed DNF repository entries.
+ * @param config - Target DNF config section.
+ * @returns `ExecutionReport` of applied and skipped DNF repository names/URLs.
+ */
 async function applyDnf(
   diff: DiffRepositoriesResponse["dnf"],
   config: ConfigDnf | undefined,
-) {
-  if (!config || getHofiEnv("packageManager") !== "dnf") return false;
+): Promise<ExecutionReport<string>> {
+  const appliedList: string[] = [];
+  const skipped: SkipEntry[] = [];
+
+  if (!config || getHofiEnv("packageManager") !== "dnf") {
+    return { applied: appliedList, skipped };
+  }
+
   const previous = getMetadata().dnf;
   const applied = new Map<string, DnfRepository>();
   if (previous?.rpmfusion) {
@@ -186,21 +310,30 @@ async function applyDnf(
       kind: "copr",
     });
   }
-  for (const remote of previous?.remotes ?? []) {
-    applied.set(remote.name, { ...remote, kind: "remote" });
+  for (const url of previous?.remotes ?? []) {
+    const name = deriveRemoteName(url);
+    applied.set(`remote:${url}`, { name, url, kind: "remote" });
   }
 
   for (const repo of diff.added) {
+    const key =
+      repo.kind === "remote" && repo.url ? `remote:${repo.url}` : repo.name;
     try {
       await applyDnfRepo(repo);
-      applied.set(repo.name, repo);
+      applied.set(key, repo);
+      appliedList.push(repo.url ?? repo.name);
       clack.log.success(`Enabled DNF repository ${repo.name}`);
     } catch (error) {
-      clack.log.error(error instanceof Error ? error.message : String(error));
+      skipped.push(
+        errorManager.handleSafe(error, `dnf:${repo.name}`, "repository"),
+      );
     }
   }
+
   for (const repo of diff.removed) {
-    applied.delete(repo.name);
+    const key =
+      repo.kind === "remote" && repo.url ? `remote:${repo.url}` : repo.name;
+    applied.delete(key);
   }
 
   const next: ConfigDnf = {
@@ -214,28 +347,65 @@ async function applyDnf(
         (repo): repo is DnfRepository & { kind: "remote"; url: string } =>
           repo.kind === "remote" && Boolean(repo.url),
       )
-      .map(({ name, url }) => ({ name, url })),
+      .map((repo) => repo.url),
   };
   setMetadata("dnf", next);
-  return diff.added.length > 0;
+
+  return { applied: appliedList, skipped };
 }
 
+/**
+ * Apply configured Flatpak remotes and DNF repositories on hosts where those
+ * managers are available, skipping unavailable or failing entries safely.
+ *
+ * @param repositories - Diff of Flatpak and DNF repositories to apply/remove.
+ * @param config - Target Flatpak and DNF configuration sections.
+ * @returns Combined `ExecutionReport` across Flatpak and DNF repositories.
+ */
 export async function applyRepositories(
   repositories: DiffRepositoriesResponse,
   config: { flatpak?: ConfigFlatpak; dnf?: ConfigDnf },
-) {
-  if ((repositories.flatpak.added ?? []).length || (repositories.flatpak.removed ?? []).length) {
+): Promise<ExecutionReport<string>> {
+  const applied: string[] = [];
+  const skipped: SkipEntry[] = [];
+
+  if (
+    repositories.flatpak.added.length > 0 ||
+    repositories.flatpak.removed.length > 0
+  ) {
     if (!getHofiEnv("flatpak")) {
-      clack.log.warn("Skipping Flatpak repositories: Flatpak is not available on this host");
+      skipped.push(
+        errorManager.recordSkip(
+          "flatpak repositories",
+          "Flatpak is not available on this host",
+          "repository",
+        ),
+      );
     } else {
-      await applyFlatpak(repositories.flatpak, config.flatpak);
+      const res = await applyFlatpak(repositories.flatpak, config.flatpak);
+      applied.push(...res.applied);
+      skipped.push(...res.skipped);
     }
   }
-  if (repositories.dnf.added.length || repositories.dnf.removed.length) {
+
+  if (
+    repositories.dnf.added.length > 0 ||
+    repositories.dnf.removed.length > 0
+  ) {
     if (getHofiEnv("packageManager") !== "dnf") {
-      clack.log.warn("Skipping DNF repositories: DNF is not available on this host");
+      skipped.push(
+        errorManager.recordSkip(
+          "dnf repositories",
+          "DNF is not available on this host",
+          "repository",
+        ),
+      );
     } else {
-      await applyDnf(repositories.dnf, config.dnf);
+      const res = await applyDnf(repositories.dnf, config.dnf);
+      applied.push(...res.applied);
+      skipped.push(...res.skipped);
     }
   }
+
+  return { applied, skipped };
 }

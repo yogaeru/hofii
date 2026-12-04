@@ -1,162 +1,159 @@
-import { isDeepStrictEqual } from "node:util";
-import fs from "node:fs/promises";
-import * as clack from "@clack/prompts";
+/**
+ * Symlink execution module.
+ *
+ * Creates and removes user-space symlinks according to the computed diff,
+ * backs up conflicting targets into `~/.config/hofii/backups/<timestamp>/`
+ * when `general.backup` is enabled, warns and skips on per-item errors, and
+ * records only successfully applied changes in `hofii-lock.json`.
+ */
 
-import {
-  createSymlink,
-  removeSymlink,
-  getFileInfo,
-  renameFile,
-} from "#/utils/fs";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
+import * as clack from "@clack/prompts";
 import { getHofiEnv } from "#/data/env";
 import { getMetadata, setMetadata } from "#/data/metadata";
+import {
+  backupFile,
+  createBackupSessionDir,
+  createSymlink,
+  getFileInfo,
+  removeSymlink,
+} from "#/utils/fs";
+import type { ConfigSymlinks, SymlinkObject } from "./config/schema";
+import { type ExecutionReport, errorManager, type SkipEntry } from "./errors";
 
-import type { ConfigSymlinks } from "./config/schema";
-
+/** Input diff shape accepted by `applySymlinks` and `symlinkValidation`. */
 export interface SymlinksArgument {
   added: ConfigSymlinks;
   removed: ConfigSymlinks;
 }
 
+/** Optional settings for `applySymlinks`. */
+export interface ApplySymlinksOptions {
+  backupSessionDir?: string;
+}
+
 /**
- * Apply symlinks based on the provided symlinks argument
- * @param symlinks - The symlinks to apply, including added and removed links
+ * Apply symlink additions and removals using safe execution (`warn -> skip -> continue`).
+ *
+ * Existing conflicting targets are moved into `backupSessionDir` when backup is enabled,
+ * and `hofii-lock.json` metadata is updated only with symlinks that succeeded.
+ *
+ * @param symlinks - Symlinks to add and remove.
+ * @param options - Optional shared backup directory path for this run.
+ * @returns `ExecutionReport` listing applied and skipped symlink entries.
  */
-export async function applySymlinks(symlinks: SymlinksArgument) {
-  if (!symlinks) return;
+export async function applySymlinks(
+  symlinks: SymlinksArgument,
+  options: ApplySymlinksOptions = {},
+): Promise<ExecutionReport<SymlinkObject>> {
+  if (!symlinks) return { applied: [], skipped: [] };
+
   const isBackup = getHofiEnv("general")?.backup ?? true;
+  const backupSessionDir = options.backupSessionDir ?? createBackupSessionDir();
   const { added = [], removed = [] } = symlinks;
 
-  // Track successfully applied and removed symlinks
-  const succesfullyAppliedSymlinks: ConfigSymlinks = [];
-  const succesfullyRemovedSymlinks: ConfigSymlinks = [];
+  const appliedAdded: SymlinkObject[] = [];
+  const appliedRemoved: SymlinkObject[] = [];
+  const skipped: SkipEntry[] = [];
 
-  try {
-    // Apply removed symlinks and get rejected results
-    const rejectedRemovedRes = getRejectedSettled(
-      await Promise.allSettled(
-        removed.map(async (link) => {
-          const info = await getFileInfo(link.target);
+  for (const link of removed) {
+    try {
+      const info = await getFileInfo(link.target);
 
-          // If the target doesn't exist, warn and skip
-          if (!info) {
-            clack.log.warn(
-              `Target doesn't exist: ${link.target}, did you remove it manually?`,
+      if (!info) {
+        clack.log.warn(
+          `Target doesn't exist: ${link.target}, removing stale entry from state`,
+        );
+        appliedRemoved.push(link);
+        continue;
+      }
+
+      if (!info.isSymbolicLink()) {
+        clack.log.warn(
+          `${link.target} is not a symlink, leaving file untouched and removing from state`,
+        );
+        appliedRemoved.push(link);
+        continue;
+      }
+
+      await removeSymlink(link.target);
+      appliedRemoved.push(link);
+      clack.log.success(`Successfully removed symlink ${link.target}`);
+    } catch (error) {
+      skipped.push(errorManager.handleSafe(error, link.target, "symlink"));
+    }
+  }
+
+  for (const link of added) {
+    try {
+      const sourceInfo = await getFileInfo(link.source);
+      if (!sourceInfo) {
+        skipped.push(
+          errorManager.recordSkip(
+            link.target,
+            `Source not found: ${link.source}`,
+            "symlink",
+          ),
+        );
+        continue;
+      }
+
+      const infoTarget = await getFileInfo(link.target);
+
+      if (infoTarget) {
+        if (infoTarget.isSymbolicLink()) {
+          const rawLink = await fs.readlink(link.target);
+          const resolvedLink = path.resolve(path.dirname(link.target), rawLink);
+          if (resolvedLink === path.resolve(link.source)) {
+            await removeSymlink(link.target);
+            await createSymlink(link.source, link.target);
+            appliedAdded.push(link);
+            clack.log.success(
+              `Recreated symlink ${link.source} -> ${link.target}`,
             );
-            succesfullyRemovedSymlinks.push(link);
-            return;
+            continue;
           }
+        }
 
-          // If the target is not a symlink, warn and skip
-          if (!info.isSymbolicLink()) {
-            clack.log.warn(
-              `${link.target} not a symlink, did you remove it manually?`,
-            );
-            succesfullyRemovedSymlinks.push(link);
-            return;
+        if (isBackup) {
+          const backupDest = await backupFile(link.target, backupSessionDir);
+          if (backupDest) {
+            clack.log.info(`Backed up ${link.target} -> ${backupDest}`);
           }
-
-          await removeSymlink(link.target, link.sudo);
-          succesfullyRemovedSymlinks.push(link);
-          clack.log.success(`Succesfully remove symlink ${link.target}`);
-        }),
-      ),
-    );
-
-    // Apply and get rejected results for added symlinks
-    const rejectedAddedRes = getRejectedSettled(
-      await Promise.allSettled(
-        added.map(async (link) => {
-          const sourceInfo = await getFileInfo(link.source);
-          if (!sourceInfo) {
-            clack.log.warn(`Source ${link.source} not found, Skipping`);
-            return;
-          };
-          const infoTarget = await getFileInfo(link.target);
-
-          if (infoTarget) {
-            // If the target is a symbolic link and the source matches, recreate it
-            if (infoTarget.isSymbolicLink()) {
-              const sourceLink = await fs.readlink(link.target);
-              if (sourceLink === link.source) {
-                await removeSymlink(link.target, link.sudo);
-                await createSymlink(link.source, link.target, link.sudo);
-                succesfullyAppliedSymlinks.push(link);
-                clack.log.warn(`Recreate ${sourceLink} -> ${link.target}`);
-                return;
-              }
-            }
-
-            // If target not symbolic link
-            if (isBackup) {
-              await renameFile({
-                oldPath: link.target,
-                newPath: link.target + ".bak",
-                sudo: link.sudo,
-              });
-            } else {
-              clack.log.error(
-                `Target already exists, skip create: ${link.target}`,
-              );
-              return;
-            }
-          }
-
-          await createSymlink(link.source, link.target, link.sudo);
-          succesfullyAppliedSymlinks.push(link);
-          clack.log.success(
-            `Succesfully create symlink ${link.source} -> ${link.target}`,
+        } else {
+          skipped.push(
+            errorManager.recordSkip(
+              link.target,
+              "Target already exists and backup is disabled",
+              "symlink",
+            ),
           );
-        }),
-      ),
-    );
+          continue;
+        }
+      }
 
-    // Log any errors that occurred during add/remove operations
-    for (const error of rejectedAddedRes) {
-      console.error(`Failed to add symlink: ${formatError(error)}`);
+      await createSymlink(link.source, link.target);
+      appliedAdded.push(link);
+      clack.log.success(
+        `Successfully created symlink ${link.source} -> ${link.target}`,
+      );
+    } catch (error) {
+      skipped.push(errorManager.handleSafe(error, link.target, "symlink"));
     }
-    for (const error of rejectedRemovedRes) {
-      console.error(`Failed to remove symlink: ${formatError(error)}`);
-    }
-
-    // If there were errors, log a fatal error and exit
-    if (rejectedAddedRes.length > 0 || rejectedRemovedRes.length > 0) {
-      clack.log.error(` [FATAL] Error caused while applying symlinks`);
-      process.exitCode = 1;
-    }
-  } catch (err) {
-    console.error(err);
-    clack.log.error(` [FATAL] Failed to apply symlinks`);
-    process.exitCode = 1;
-  } finally {
-    const existingConfig = getMetadata() ?? {};
-    const existingSymlinks = existingConfig.symlinks ?? [];
-    const updatedSymlinks = existingSymlinks
-      .filter(
-        (link) =>
-          !succesfullyRemovedSymlinks.some((l) => isDeepStrictEqual(l, link)),
-      )
-      .concat(succesfullyAppliedSymlinks);
-
-    clack.log.info(`Updated symlinks state: ${updatedSymlinks.length}`);
-    setMetadata("symlinks", updatedSymlinks);
-  }
-}
-
-// Helper for formatting error messages
-function formatError(error: unknown) {
-  if (error instanceof Error) {
-    const code = "code" in error ? String(error.code) : "ERROR";
-
-    return `[${code}] ${error.message}`;
   }
 
-  return `[ERROR] ${String(error)}`;
-}
+  const existingSymlinks = getMetadata().symlinks ?? [];
+  const nextSymlinks = existingSymlinks
+    .filter((link) => !appliedRemoved.some((r) => isDeepStrictEqual(r, link)))
+    .filter((link) => !appliedAdded.some((a) => isDeepStrictEqual(a, link)))
+    .concat(appliedAdded);
 
-// get rejected from a list of settled results
-function getRejectedSettled<T>(
-  results: PromiseSettledResult<T>[],
-): PromiseRejectedResult[] {
-  return results.filter((result) => result.status === "rejected");
+  setMetadata("symlinks", nextSymlinks);
+
+  return {
+    applied: [...appliedAdded, ...appliedRemoved],
+    skipped,
+  };
 }
