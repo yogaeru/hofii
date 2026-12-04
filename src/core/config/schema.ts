@@ -1,5 +1,16 @@
+/**
+ * Valibot configuration schema and derived TypeScript types for `config.toml`.
+ *
+ * Defines the declarative structure for `[general]`, `[pacman]`, `[flatpak]`,
+ * `[dnf]`, and `[[symlinks]]` entries.
+ */
+
 import * as v from "valibot";
 
+/** HTTP(S) URL validator used by Flatpak and DNF `remotes` arrays. */
+const RemoteUrl = v.pipe(v.string(), v.regex(/^https?:\/\/\S+$/));
+
+/** Global configuration options such as backups and modular imports. */
 const General = v.partial(
   v.object({
     backup: v.boolean(),
@@ -7,35 +18,28 @@ const General = v.partial(
   }),
 );
 
-const FlatpakRemote = v.object({
-  name: v.pipe(v.string(), v.regex(/^[A-Za-z0-9._-]+$/)),
-  url: v.pipe(v.string(), v.regex(/^https?:\/\/\S+$/)),
-});
-
+/** Flatpak configuration section (opt-in, scope, remotes, and app IDs). */
 const Flatpak = v.partial(
   v.object({
     enabled: v.boolean(),
     scope: v.picklist(["user", "system"]),
-    remotes: v.array(FlatpakRemote),
+    remotes: v.array(RemoteUrl),
     packages: v.array(v.string()),
   }),
 );
 
-const DnfRemote = v.object({
-  name: v.pipe(v.string(), v.regex(/^[A-Za-z0-9._-]+$/)),
-  url: v.pipe(v.string(), v.regex(/^https?:\/\/\S+$/)),
-});
-
+/** Fedora/DNF configuration section (packages, built-in repos, COPR, custom URLs). */
 const Dnf = v.partial(
   v.object({
     packages: v.array(v.string()),
     rpmfusion: v.boolean(),
     terra: v.boolean(),
     copr: v.array(v.pipe(v.string(), v.regex(/^[^/ \t\n]+\/[^/ \t\n]+$/))),
-    remotes: v.array(DnfRemote),
+    remotes: v.array(RemoteUrl),
   }),
 );
 
+/** Arch/Pacman configuration section (optional AUR helper and package list). */
 const Pacman = v.partial(
   v.object({
     aur_helper: v.picklist(["yay", "paru"]),
@@ -43,12 +47,13 @@ const Pacman = v.partial(
   }),
 );
 
-const SymlinkObject = v.object({
+/** Strict symlink entry mapping a local source path to a user-space target path. */
+const SymlinkObject = v.strictObject({
   source: v.string(),
   target: v.string(),
-  sudo: v.optional(v.boolean()),
 });
 
+/** Root strict configuration schema validated against parsed TOML files. */
 export const ConfigSchema = v.partial(
   v.strictObject({
     general: General,
@@ -64,8 +69,7 @@ export type ConfigGeneral = ConfigSchema["general"];
 export type ConfigPacman = ConfigSchema["pacman"];
 export type ConfigFlatpak = ConfigSchema["flatpak"];
 export type ConfigDnf = ConfigSchema["dnf"];
-export type FlatpakRemote = v.InferOutput<typeof FlatpakRemote>;
-export type DnfRemote = v.InferOutput<typeof DnfRemote>;
+export type RemoteUrl = v.InferOutput<typeof RemoteUrl>;
 
 export type ConfigSymlinks = ConfigSchema["symlinks"];
 export type SymlinkObject = v.InferOutput<typeof SymlinkObject>;
