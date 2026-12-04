@@ -11,6 +11,7 @@
 ## Overview
 
 Hofii is a declarative dotfile manager for Linux that helps you:
+
 - **Manage symlinks** for configuration files across your system
 - **Install packages** from multiple package managers (pacman, AUR, Flatpak)
 - **Detect your environment** automatically (distro, package manager, AUR helper)
@@ -30,13 +31,13 @@ Hofii is a declarative dotfile manager for Linux that helps you:
 ## Installation
 
 ### Prerequisites
-- [Node.js](https://nodejs.org/) (v20+)
+
+- [Node.js](https://nodejs.org/) (v24+)
 - Linux (Arch-based distributions fully supported)
 
 ```bash
 npm install -g hofii
 ```
-Hofii uses Node.js subprocesses and does not require Bun.
 
 <!--## Quick Start
 
@@ -118,11 +119,23 @@ Shows a diff of what will change, asks for confirmation, then applies symlinks.-
 
 ## Commands
 
-| Command | Alias | Description |
-|---------|-------|-------------|
-| `hofii scan` | `s` | Detect system environment (OS, package manager, AUR helper, Flatpak) |
-| `hofii validate [dir]` | `v` | Validate configuration files |
-| `hofii switch [dir]` | `sw` | Switch to new configuration (apply symlinks) |
+| Command                | Alias | Description                                                          |
+| ---------------------- | ----- | -------------------------------------------------------------------- |
+| `hofii scan`           | `s`   | Detect system environment (OS, package manager, AUR helper, Flatpak) |
+| `hofii validate [dir]` | `v`   | Validate configuration files and check remote package availability   |
+| `hofii diff [dir]`     | `d`   | Show pending changes without applying                                |
+| `hofii status`         | `st`  | Inspect live system state against the lock file                      |
+| `hofii switch [dir]`   | `sw`  | Switch to new configuration (safe execution)                         |
+
+## Documentation
+
+See the [documentation guide](docs/README.md) for detailed usage and feature
+reference:
+
+- [Using Hofii](docs/usage.md)
+- [General settings](docs/general.md)
+- [Symlinks](docs/symlinks.md)
+- [Packages and repositories](docs/packages.md)
 
 ## Configuration Reference
 
@@ -146,7 +159,7 @@ application.
 enabled = true
 scope = "user"        # or "system"
 remotes = [
-  { name = "flathub", url = "https://flathub.org/repo/flathub.flatpakrepo" },
+  "https://flathub.org/repo/flathub.flatpakrepo",
 ]
 packages = ["com.spotify.Client", "org.telegram.desktop"]
 ```
@@ -155,7 +168,7 @@ packages = ["com.spotify.Client", "org.telegram.desktop"]
 
 DNF repository settings are applied only on hosts where DNF is detected.
 RPM Fusion and Terra are built-in boolean options. COPR entries use the
-separate `owner/project` list, while custom repositories use named URL objects.
+separate `owner/project` list, while custom repositories use URL strings.
 
 ```toml
 [dnf]
@@ -164,7 +177,7 @@ rpmfusion = true
 terra = true
 copr = ["owner/project"]
 remotes = [
-  { name = "custom", url = "https://example.com/custom.repo" },
+  "https://example.com/custom.repo",
 ]
 ```
 
@@ -174,12 +187,14 @@ remotes = [
 [[symlinks]]
 source = "./config/nvim"    # Relative to config.toml directory
 target = "~/.config/nvim"   # Target path (~ expands to $HOME)
-sudo = false                # Use sudo for creation (default: false)
 ```
+
+Existing targets are backed up under `~/.config/hofii/backups/<timestamp>/` when `general.backup = true`.
 
 ### Packages
 
 #### Pacman and AUR
+
 ```toml
 [pacman]
 aur_helper = "paru"  # or "yay"
@@ -187,6 +202,7 @@ packages = ["git", "neovim", "base-devel", "google-chrome"]
 ```
 
 #### DNF
+
 ```toml
 [dnf]
 packages = ["git", "neovim"]
@@ -194,11 +210,12 @@ rpmfusion = true
 terra = false
 copr = ["owner/project"]
 remotes = [
-  { name = "custom", url = "https://example.com/custom.repo" },
+  "https://example.com/custom.repo",
 ]
 ```
 
 #### Flatpak
+
 ```toml
 [flatpak]
 scope = "user"      # or "system"
@@ -231,43 +248,82 @@ source = "./config/hyprland"
 target = "~/.config/hyprland"
 ```
 
+## Architecture & Execution Flow
+
+The diagram below shows how `src/cli.ts` dispatches each command, how configurations are parsed and diffed against `hofii-lock.json`, and how `switch` applies changes using safe execution (`warn -> skip -> continue`).
+
+```mermaid
+flowchart TD
+    CLI["CLI Entry Point (src/cli.ts)"] --> LoadLock["Load Lock State (~/.config/hofii/hofii-lock.json)"]
+    LoadLock --> Dispatch{"Command Dispatch"}
+
+    Dispatch -->|"scan (s)"| ScanCmd["runScan(): OS, PM, AUR Helper, Flatpak"]
+    Dispatch -->|"status (st)"| StatusCmd["Compare Live Symlinks, Packages, & Remotes vs Lock State"]
+    Dispatch -->|"diff (d)"| DiffCmd["loadAndParseConfig() -> diffConfig() -> Print Diff"]
+    Dispatch -->|"validate (v)"| ValidateCmd["runScan() -> loadAndParseConfig() -> Strict symlinkValidation()"]
+    ValidateCmd --> ValidatePkgs["Non-Fatal Remote packageValidation()"]
+
+    Dispatch -->|"switch (sw)"| SwitchScan["runScan() -> Populate Host Environment"]
+    SwitchScan --> SwitchValidate["validateCommand(): Parse, Diff, Strict Symlink & Remote Package Checks"]
+    SwitchValidate --> Confirm{"User Confirms Apply?"}
+    Confirm -->|No| Cancel["Abort Without Writing Lock File"]
+    Confirm -->|Yes| SafeExec["Safe Execution Pipeline"]
+
+    subgraph SafeExec ["Safe Execution (Record Only Applied Changes)"]
+        Symlinks["applySymlinks(): Backup Conflicts to ~/.config/hofii/backups/{timestamp}"]
+        Repos["applyRepositories(): Flatpak Remotes & DNF Repos"]
+        Pkgs["installPackages(): Batch Apply with Per-Package Retry Fallback"]
+        ErrMgr["ErrorManager: Warn & Skip Failed Items, Continue Remaining"]
+
+        Symlinks --> Repos --> Pkgs
+        Symlinks -.->|"on item error"| ErrMgr
+        Repos -.->|"on item error"| ErrMgr
+        Pkgs -.->|"on item error"| ErrMgr
+    end
+
+    SafeExec --> WriteLock["writeMetadata(): Save Applied Items to hofii-lock.json"]
+    WriteLock --> Summary["Print Switch Summary (Applied vs Skipped)"]
+```
+
 ## Project Structure
 
 ```
 hofii/
 ├── src/
-│   ├── commands/      # CLI commands (scan, validate, switch)
+│   ├── cli.ts         # CLI entry point
+│   ├── commands/      # CLI commands (scan, validate, diff, status, switch)
 │   ├── core/
 │   │   ├── config/    # Config parsing & validation (schema, parser)
 │   │   ├── detect.ts  # Environment detection
 │   │   ├── diff.ts    # Config diffing
+│   │   ├── errors.ts  # ErrorManager and typed errors
+│   │   ├── package.ts # Package orchestration
+│   │   ├── repository.ts # Flatpak/DNF repository management
 │   │   └── symlink.ts # Symlink operations
 │   ├── data/
 │   │   ├── env.ts     # Environment variables
 │   │   ├── metadata.ts # Lock file management (~/.config/hofii/)
 │   │   └── os.ts      # OS/Package manager detection
-│   ├── pm/
-│   │   └── pacman.ts  # Pacman package operations
+│   ├── pm/            # Package manager adapters (pacman, dnf, flatpak)
 │   ├── types/         # TypeScript types
-│   └── utils/         # Utilities (fs, path, spawn)
+│   └── utils/         # Utilities (fs, path, spawn, validation)
+├── tests/             # Unit tests
 ├── example/           # Example configurations
-├── dist/              # Built output
-└── index.ts           # Entry point
+└── dist/              # Built output
 ```
 
 ## Lock File
 
 Hofii maintains a lock file at `~/.config/hofii/hofii-lock.json` that tracks:
-- Applied symlinks (source, target, sudo)
+
+- Applied symlinks (source, target)
 - Successfully applied package and repository state
 - Configuration state
 
-An existing lock file from the legacy `~/.cache/hofii/hofii-lock.json`
-location is migrated automatically. Metadata is updated per section: successful
-symlink and package operations are recorded independently, so a failed section
-does not claim that its requested changes were applied.
+Metadata is updated per section: only successfully executed symlink, repository, and package operations are recorded, so failed or skipped items are not claimed as applied.
 
 This enables:
+
 - Diffing between current and desired state
 - Safe removal of symlinks no longer in config
 - Reproducible deployments
@@ -280,24 +336,11 @@ See the `example/` directory for a complete working configuration:
 example/
 ├── config.toml          # Main config with symlinks
 ├── home.toml            # Additional config (imported)
-├── config/
-│   ├── fastfetch/
-│   ├── btop/
-│   └── ...
-└── .state/              # Example lock file
+└── config/
+    ├── fastfetch/
+    ├── btop/
+    └── ...              # Example lock file
 ```
-
-## Supported Distributions
-
-| Distribution | Package Manager | Status |
-|--------------|-----------------|--------|
-| Arch Linux | pacman | ✅ Full support |
-| EndeavourOS | pacman | ✅ Full support |
-| Manjaro | pacman | ✅ Full support |
-| Garuda | pacman | ✅ Full support |
-| CachyOS | pacman | ✅ Full support |
-| Fedora | dnf | ✅ Supported |
-| Nobara | dnf | ✅ Supported |
 
 ## License
 
