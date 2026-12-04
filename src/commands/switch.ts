@@ -1,50 +1,56 @@
-import path from "node:path";
+/**
+ * Implementation of the `hofii switch` command.
+ *
+ * Orchestrates the full apply flow: scans the host environment, runs
+ * `validateCommand` (schema, strict symlink, and remote package checks),
+ * displays the diff, requests user confirmation, executes symlink/repository/package
+ * changes with safe execution (warn + skip on failure), persists only succeeded
+ * items into `hofii-lock.json`, and prints a final execution summary.
+ */
+
 import * as clack from "@clack/prompts";
 import { deepmerge } from "deepmerge-ts";
 
 import { runScan } from "#/core/detect";
-import { setHofiEnv } from "#/data/env";
-import { validateCommand } from "./validate";
-import { applySymlinks } from "#/core/symlink";
-import { setMetadata } from "#/data/metadata";
-import { diffConfig, buildDiffString } from "#/core/diff";
+import { buildDiffString } from "#/core/diff";
+import { errorManager } from "#/core/errors";
 import { installPackages } from "#/core/package";
 import { applyRepositories } from "#/core/repository";
+import { applySymlinks } from "#/core/symlink";
+import { setHofiEnv } from "#/data/env";
+import { setMetadata, writeMetadata } from "#/data/metadata";
+import { createBackupSessionDir } from "#/utils/fs";
+import { validateCommand } from "./validate";
 
 /**
- * Command to switch config into a new config
+ * Switch the host to a target configuration after running `validateCommand` and
+ * applying changes using safe execution.
+ *
+ * @param dir - Path to a configuration directory or TOML file (defaults to `"."`).
  */
-export async function switchCommand(configDir: string) {
-  const configPath = path.join(configDir, "config.toml");
-
-  setHofiEnv("configDir", configDir);
-
+export async function switchCommand(dir = ".") {
   clack.intro("Switching configuration");
   clack.log.info("Scanning system environment...");
-  await runScan(); // scan system environment
+  await runScan();
 
-  // parse and validate config
-  const [validatedConfig, diffValidatedConfig] =
-    (await validateCommand(configPath)) ?? [];
-  
-  if (!validatedConfig || !diffValidatedConfig) {
-    process.exitCode = 1;
-    clack.log.error("Failed to parse or validate config");
+  const validated = await validateCommand(dir, { skipScan: true });
+  if (!validated) {
     return;
   }
 
-  setHofiEnv("general", deepmerge(validatedConfig.general, { backup: true }));
-  if (validatedConfig.pacman?.aur_helper) {
-    setHofiEnv("helperAur", validatedConfig.pacman.aur_helper);
-  }
+  const {
+    config: validatedConfig,
+    diff: diffValidatedConfig,
+    configDir,
+  } = validated;
 
-  // diff config and apply config changes
+  setHofiEnv("configDir", configDir);
+  setHofiEnv(
+    "general",
+    deepmerge({ backup: true }, validatedConfig.general ?? {}),
+  );
+
   const diffString = buildDiffString(diffValidatedConfig);
-
-  // Print the diff string to the console for review
-  // clack.note(JSON.stringify(parsedConfig, null, 2), "Parsed Config Response");
-  // clack.note(JSON.stringify(diffConfigRes, null, 2));
-
   clack.note(diffString, "Config To Apply");
 
   const isApplyConfig = await clack.confirm({
@@ -56,8 +62,37 @@ export async function switchCommand(configDir: string) {
     return;
   }
 
-  await applySymlinks(diffValidatedConfig.symlinks);
-  await applyRepositories(diffValidatedConfig.repositories, validatedConfig);
-  await installPackages(diffValidatedConfig.packages);
+  errorManager.clearWarnings();
+  const backupSessionDir = createBackupSessionDir();
+
+  const symlinkReport = await applySymlinks(diffValidatedConfig.symlinks, {
+    backupSessionDir,
+  });
+  const repoReport = await applyRepositories(
+    diffValidatedConfig.repositories,
+    validatedConfig,
+  );
+  const packageReport = await installPackages(diffValidatedConfig.packages);
+
   setMetadata("general", validatedConfig.general);
+  await writeMetadata();
+
+  const warnings = errorManager.getWarnings();
+  const summaryLines = [
+    `Applied symlinks     : ${symlinkReport.applied.length}`,
+    `Applied repositories : ${repoReport.applied.length}`,
+    `Applied packages     : ${packageReport.applied.length}`,
+    `Skipped items        : ${warnings.length}`,
+  ];
+
+  if (warnings.length > 0) {
+    summaryLines.push("", "Skipped Details:");
+    for (const entry of warnings) {
+      const prefix = entry.category ? `[${entry.category}] ` : "";
+      summaryLines.push(`  - ${prefix}${entry.item}: ${entry.reason}`);
+    }
+  }
+
+  clack.note(summaryLines.join("\n"), "Switch Summary");
+  clack.outro("Switch completed");
 }

@@ -1,6 +1,18 @@
+/**
+ * Implementation of the `hofii scan` command.
+ *
+ * Inspects the host OS, native package manager, available AUR helpers, and
+ * Flatpak availability, then displays the detected environment summary.
+ */
+
 import * as clack from "@clack/prompts";
 import { runScan } from "#/core/detect";
 
+/**
+ * Scan the current Linux host environment and display detected tools.
+ *
+ * @returns The detected environment metadata from `runScan`.
+ */
 export async function scanCommand() {
   clack.intro("🔍 Scanning system");
 
@@ -22,8 +34,8 @@ export async function scanCommand() {
       .join("\n"),
     "System Environment",
     {
-      withGuide: true
-    }
+      withGuide: true,
+    },
   );
 
   clack.outro("Scan completed");
