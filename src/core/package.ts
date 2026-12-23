@@ -11,8 +11,8 @@ import * as clack from "@clack/prompts";
 import { getHofiEnv } from "#/data/env";
 import { getMetadata, setMetadata } from "#/data/metadata";
 import { type PackageManager, PackageManagers } from "#/pm";
-import type { DiffPackagesResponse, DiffPkgs } from "#/types/core";
-import type { ConfigSchema, PackageItems } from "./config/schema";
+import type { DiffPackagesResponse } from "#/types/core";
+import type { PackageItems } from "./config/schema";
 import { type ExecutionReport, errorManager, type SkipEntry } from "./errors";
 
 /** Ordered list of supported package managers. */
@@ -21,6 +21,7 @@ export const PACKAGES_MANAGER = ["pacman", "dnf", "flatpak"] as const;
 export interface FilteredPackagesItems {
   items: string[];
   scope?: "user" | "system";
+  repos?: Record<string, string[]>;
 }
 
 type MetadataPackageItems = FilteredPackagesItems | undefined;
@@ -30,41 +31,46 @@ export type MetadataPackages = {
 };
 
 /**
- * Extract raw package arrays per manager from a parsed configuration.
- *
- * @param config - Parsed configuration object.
- * @returns Package lists keyed by `pacman`, `flatpak`, and `dnf`.
+ * Group package names by their optional `--repo` list (preserving order).
  */
-export function separatePackages(config: ConfigSchema): DiffPkgs {
-  const packagesPerManager: DiffPkgs = {
-    pacman: [],
-    flatpak: [],
-    dnf: [],
-  };
-
-  packagesPerManager.pacman.push(...(config.pacman?.packages ?? []));
-  packagesPerManager.dnf.push(...(config.dnf?.packages ?? []));
-  packagesPerManager.flatpak.push(...(config.flatpak?.packages ?? []));
-  return packagesPerManager;
+export function groupByRepo(
+  items: string[],
+  repos?: Record<string, string[]>,
+): Array<{ items: string[]; repos?: string[] }> {
+  if (!repos) return [{ items }];
+  const groups = new Map<string, { items: string[]; repos?: string[] }>();
+  for (const item of items) {
+    const itemRepos = repos[item];
+    const key = itemRepos?.join(",") ?? "";
+    const existing = groups.get(key);
+    if (existing) existing.items.push(item);
+    else
+      groups.set(key, {
+        items: [item],
+        ...(itemRepos?.length ? { repos: itemRepos } : {}),
+      });
+  }
+  return [...groups.values()];
 }
 
 /**
- * Trim whitespace and filter empty package names, attaching an optional Flatpak scope.
- *
- * @param packages - Raw package names from config.
- * @param scope - Optional Flatpak installation scope (`"user"` or `"system"`).
- * @returns Normalized package items object.
+ * Trim whitespace and filter empty package names, attaching optional scope and repo filters.
  */
 export function filterPackagesItems(
   packages: PackageItems,
   scope?: "user" | "system",
+  repos?: Record<string, string[]>,
 ): FilteredPackagesItems {
   const items = [];
   for (const pkg of packages) {
     if (pkg.trim()) items.push(pkg.trim());
   }
 
-  return { items, ...(scope ? { scope } : {}) };
+  return {
+    items,
+    ...(scope ? { scope } : {}),
+    ...(repos && Object.keys(repos).length > 0 ? { repos } : {}),
+  };
 }
 
 /**
@@ -148,49 +154,50 @@ async function installPackageByManagers(
     return { applied: [], skipped };
   }
 
-  try {
-    await manager.install(items, packages?.scope);
-    clack.log.success(`Successfully installed ${manager.name} packages`);
-    return { applied: items, skipped: [] };
-  } catch (batchError) {
-    if (items.length === 1) {
-      return {
-        applied: [],
-        skipped: [
+  const applied: string[] = [];
+  const skipped: SkipEntry[] = [];
+
+  for (const group of groupByRepo(items, packages?.repos)) {
+    try {
+      await manager.install(group.items, packages?.scope, group.repos);
+      applied.push(...group.items);
+    } catch (batchError) {
+      if (group.items.length === 1) {
+        skipped.push(
           errorManager.handleSafe(
             batchError,
-            `${manager.name}:${items[0] ?? ""}`,
+            `${manager.name}:${group.items[0] ?? ""}`,
             "package",
           ),
-        ],
-      };
-    }
-
-    clack.log.warn(
-      `Batch install failed for ${manager.name}, retrying per package...`,
-    );
-    const applied: string[] = [];
-    const skipped: SkipEntry[] = [];
-
-    for (const pkg of items) {
-      try {
-        await manager.install([pkg], packages?.scope);
-        applied.push(pkg);
-      } catch (error) {
-        skipped.push(
-          errorManager.handleSafe(error, `${manager.name}:${pkg}`, "package"),
         );
+        continue;
+      }
+
+      clack.log.warn(
+        `Batch install failed for ${manager.name}, retrying per package...`,
+      );
+      for (const pkg of group.items) {
+        try {
+          await manager.install([pkg], packages?.scope, group.repos);
+          applied.push(pkg);
+        } catch (error) {
+          skipped.push(
+            errorManager.handleSafe(error, `${manager.name}:${pkg}`, "package"),
+          );
+        }
       }
     }
-
-    if (applied.length > 0) {
-      clack.log.success(
-        `Installed ${applied.length}/${items.length} ${manager.name} packages`,
-      );
-    }
-
-    return { applied, skipped };
   }
+
+  if (applied.length === items.length) {
+    clack.log.success(`Successfully installed ${manager.name} packages`);
+  } else if (applied.length > 0) {
+    clack.log.success(
+      `Installed ${applied.length}/${items.length} ${manager.name} packages`,
+    );
+  }
+
+  return { applied, skipped };
 }
 
 /**

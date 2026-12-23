@@ -21,9 +21,14 @@ import {
   filterPackagesItems,
   type MetadataPackages,
   PACKAGES_MANAGER,
-  separatePackages,
 } from "./package";
-import { DEFAULT_FLATHUB_URL, deriveRemoteName } from "./repository";
+import {
+  collectDnfPackages,
+  DEFAULT_FLATHUB_URL,
+  deriveRemoteName,
+  getCoprRepo,
+  isDnfRepoEnabled,
+} from "./repository";
 
 /**
  * Resolve effective Flatpak remote entries from config, defaulting to Flathub
@@ -56,12 +61,15 @@ function configuredDnfRepositories(
   config: ConfigSchema["dnf"],
 ): DnfRepository[] {
   if (!config) return [];
+  const coprNames = [...new Set((config.copr ?? []).map(getCoprRepo))];
   return [
-    ...(config.rpmfusion
+    ...(isDnfRepoEnabled(config.rpmfusion)
       ? [{ name: "rpmfusion", kind: "rpmfusion" as const }]
       : []),
-    ...(config.terra ? [{ name: "terra", kind: "terra" as const }] : []),
-    ...(config.copr ?? []).map((copr) => ({
+    ...(isDnfRepoEnabled(config.terra)
+      ? [{ name: "terra", kind: "terra" as const }]
+      : []),
+    ...coprNames.map((copr) => ({
       name: `copr:${copr}`,
       kind: "copr" as const,
     })),
@@ -163,17 +171,15 @@ function diffPackages(
   newConfig: ConfigSchema,
 ): DiffPackagesResponse {
   const oldPackagesPerManager = oldPackages;
-  const newPackagesPerManager: MetadataPackages = Object.entries(
-    separatePackages(newConfig),
-  ).reduce((acc, [manager, items]) => {
-    acc[manager as keyof MetadataPackages] = filterPackagesItems(
-      items,
-      manager === "flatpak"
-        ? (newConfig.flatpak?.scope ?? "system")
-        : undefined,
-    );
-    return acc;
-  }, {} as MetadataPackages);
+  const dnf = collectDnfPackages(newConfig.dnf);
+  const newPackagesPerManager: MetadataPackages = {
+    pacman: filterPackagesItems(newConfig.pacman?.packages ?? []),
+    flatpak: filterPackagesItems(
+      newConfig.flatpak?.packages ?? [],
+      newConfig.flatpak?.scope ?? "system",
+    ),
+    dnf: filterPackagesItems(dnf.packages, undefined, dnf.repos),
+  };
 
   const added = {} as MetadataPackages;
   const removed = {} as MetadataPackages;
@@ -211,9 +217,21 @@ function diffPackages(
       );
     }
 
+    const sourceRepos = newPackagesPerManager[manager]?.repos;
+    const addedRepos = sourceRepos
+      ? Object.fromEntries(
+          addedItems
+            .filter((item) => sourceRepos[item]?.length)
+            .map((item) => [item, sourceRepos[item] as string[]]),
+        )
+      : undefined;
+
     added[manager] = {
       items: addedItems,
       scope: newPackagesPerManager[manager]?.scope,
+      ...(addedRepos && Object.keys(addedRepos).length > 0
+        ? { repos: addedRepos }
+        : {}),
     };
     removed[manager] = {
       items: removedItems,
@@ -275,7 +293,9 @@ export function buildDiffString(config: DiffConfigResponse) {
 
     for (const [manager, packageObject] of Object.entries(added)) {
       for (const item of packageObject.items) {
-        lines.push(`  - [ADDED] (${manager}) -> ${item}`);
+        const repos = packageObject.repos?.[item];
+        const suffix = repos?.length ? ` [--repo=${repos.join(",")}]` : "";
+        lines.push(`  - [ADDED] (${manager}) -> ${item}${suffix}`);
       }
     }
     for (const [manager, packageObject] of Object.entries(removed)) {

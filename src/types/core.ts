@@ -2,13 +2,8 @@
  * Core diff data structures shared across diffing, validation, and executors.
  */
 
-import type { PackageItems, SymlinkObject } from "#/core/config/schema";
-import type { MetadataPackages, PACKAGES_MANAGER } from "#/core/package";
-
-/** Raw package arrays keyed by supported package manager name. */
-export type DiffPkgs = {
-  [key in (typeof PACKAGES_MANAGER)[number]]: PackageItems;
-};
+import type { SymlinkObject } from "#/core/config/schema";
+import type { MetadataPackages } from "#/core/package";
 
 /** Computed symlink additions and removals. */
 export interface DiffSymlinksResponse {

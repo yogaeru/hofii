@@ -8,7 +8,7 @@
 
 import * as clack from "@clack/prompts";
 import { ValidationError } from "#/core/errors";
-import { PACKAGES_MANAGER } from "#/core/package";
+import { groupByRepo, PACKAGES_MANAGER } from "#/core/package";
 import type { SymlinksArgument } from "#/core/symlink";
 import { getHofiEnv } from "#/data/env";
 import { type PackageAvailabilityResult, PackageManagers } from "#/pm";
@@ -25,6 +25,7 @@ export interface PackageValidationOptions {
       (
         packages: string[],
         scope?: "user" | "system",
+        repos?: string[],
       ) => Promise<PackageAvailabilityResult>
     >
   >;
@@ -108,27 +109,32 @@ export async function packageValidation(
       options.checkers?.[manager] ??
       PackageManagers[manager].checkAvailablePackages;
 
-    const res = await checker(items, pkgEntry?.scope);
+    for (const group of groupByRepo(items, pkgEntry?.repos)) {
+      const res = await checker(group.items, pkgEntry?.scope, group.repos);
 
-    if (res.warning) {
-      const msg = `Could not verify ${manager} packages from remote: ${res.warning}`;
-      warnings.push(msg);
-      clack.log.warn(msg);
-      continue;
-    }
-
-    if (res.missing.length > 0) {
-      missingByManager[manager] = res.missing;
-      const pendingRepoNote =
-        (manager === "dnf" && options.hasNewDnfRepos) ||
-        (manager === "flatpak" && options.hasNewFlatpakRemotes)
-          ? " (note: new repositories in config are not yet applied)"
-          : "";
-
-      for (const pkg of res.missing) {
-        const msg = `Package "${pkg}" not found in ${manager} remote${pendingRepoNote}`;
+      if (res.warning) {
+        const msg = `Could not verify ${manager} packages from remote: ${res.warning}`;
         warnings.push(msg);
         clack.log.warn(msg);
+        continue;
+      }
+
+      if (res.missing.length > 0) {
+        missingByManager[manager] = [
+          ...(missingByManager[manager] ?? []),
+          ...res.missing,
+        ];
+        const pendingRepoNote =
+          (manager === "dnf" && options.hasNewDnfRepos) ||
+          (manager === "flatpak" && options.hasNewFlatpakRemotes)
+            ? " (note: new repositories in config are not yet applied)"
+            : "";
+
+        for (const pkg of res.missing) {
+          const msg = `Package "${pkg}" not found in ${manager} remote${pendingRepoNote}`;
+          warnings.push(msg);
+          clack.log.warn(msg);
+        }
       }
     }
   }
