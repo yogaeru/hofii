@@ -21,17 +21,32 @@ synchronizes the package database before installing additions.
 ```toml
 [dnf]
 packages = ["git", "neovim"]
-rpmfusion = true
-terra = false
-copr = ["owner/project"]
+rpmfusion = true # or table below
+terra = false    # or table below
+copr = [
+  "owner/project",
+  { repo = "atim/lazygit", packages = ["lazygit"] },
+]
 remotes = [
   "https://example.com/custom.repo",
 ]
+
+# Optional: attach repo-specific packages (installed with `dnf install --repo=...`)
+[dnf.rpmfusion]
+enabled = true # optional, defaults to true
+packages = ["ffmpeg"]
+
+[dnf.terra]
+packages = ["zed"]
 ```
 
 DNF packages are applied only on a DNF host. DNF repository entries can enable
-the built-in RPM Fusion or Terra repositories, enable COPR projects, or add a
-custom repository URL. DNF operations use `sudo`.
+the built-in RPM Fusion or Terra repositories (as a boolean or table with
+optional `enabled` and `packages`), enable COPR projects (as `"owner/project"`
+or `{ repo, packages? }` / `[[dnf.copr]]`), or add a custom repository URL.
+Packages declared inside `rpmfusion`, `terra`, or `copr` are installed with
+`--repo=...`; packages listed under `[dnf].packages` remain optional and
+install normally. DNF operations use `sudo`.
 
 ## Flatpak
 

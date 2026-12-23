@@ -167,15 +167,20 @@ packages = ["com.spotify.Client", "org.telegram.desktop"]
 ### DNF settings
 
 DNF repository settings are applied only on hosts where DNF is detected.
-RPM Fusion and Terra are built-in boolean options. COPR entries use the
-separate `owner/project` list, while custom repositories use URL strings.
+RPM Fusion and Terra accept either a boolean or a table with optional `enabled`
+and `packages` (installed via `--repo=...`). COPR entries accept
+`"owner/project"` strings or `{ repo, packages? }` objects, while custom
+repositories use URL strings.
 
 ```toml
 [dnf]
 packages = ["git", "neovim"]
-rpmfusion = true
-terra = true
-copr = ["owner/project"]
+rpmfusion = true # or [dnf.rpmfusion] with optional `enabled` and `packages`
+terra = false    # or [dnf.terra] with optional `enabled` and `packages`
+copr = [
+  "owner/project",
+  { repo = "atim/lazygit", packages = ["lazygit"] },
+]
 remotes = [
   "https://example.com/custom.repo",
 ]
