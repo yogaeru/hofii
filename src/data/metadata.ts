@@ -23,6 +23,7 @@ type Config = ConfigBase & {
     remotes?: string[];
   };
   packages?: Partial<MetadataPackages>;
+  mimeapps?: Record<string, string>;
 };
 
 export interface Metadata {
