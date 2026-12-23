@@ -21,15 +21,16 @@ import { applySymlinks } from "#/core/symlink";
 import { setHofiEnv } from "#/data/env";
 import { setMetadata, writeMetadata } from "#/data/metadata";
 import { createBackupSessionDir } from "#/utils/fs";
+import { getDefaultConfigDir } from "#/utils/path";
 import { validateCommand } from "./validate";
 
 /**
  * Switch the host to a target configuration after running `validateCommand` and
  * applying changes using safe execution.
  *
- * @param dir - Path to a configuration directory or TOML file (defaults to `"."`).
+ * @param dir - Path to a configuration directory or TOML file (defaults to `~/.config/hofii`).
  */
-export async function switchCommand(dir = ".") {
+export async function switchCommand(dir = getDefaultConfigDir()) {
   clack.intro("Switching configuration");
   clack.log.info("Scanning system environment...");
   await runScan();

@@ -10,7 +10,7 @@ import path from "node:path";
 import type { ConfigSchema } from "#/core/config/schema";
 import { ConfigError } from "#/core/errors";
 import type { MetadataPackages } from "#/core/package";
-import { getHomedir } from "#/utils/path";
+import { getDefaultConfigDir } from "#/utils/path";
 
 type ConfigBase = Omit<ConfigSchema, "general" | "pacman" | "flatpak" | "dnf">;
 type Config = ConfigBase & {
@@ -39,7 +39,7 @@ const METADATA_FILENAME = "hofii-lock.json";
  * @returns Absolute path to `hofii-lock.json`.
  */
 export function getMetadataPath() {
-  return path.resolve(getHomedir(), ".config", "hofii", METADATA_FILENAME);
+  return path.join(getDefaultConfigDir(), METADATA_FILENAME);
 }
 
 /**

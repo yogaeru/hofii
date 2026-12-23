@@ -6,7 +6,7 @@
 import type { Stats } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { getHomedir } from "./path";
+import { getDefaultConfigDir, getHomedir } from "./path";
 
 /**
  * Create a symlink from `source` to `target`, ensuring parent directories exist first.
@@ -51,7 +51,7 @@ async function getFileInfo(filePath: string): Promise<Stats | null> {
 function createBackupSessionDir(
   timestamp = new Date().toISOString().replace(/[:.]/g, "-"),
 ): string {
-  return path.resolve(getHomedir(), ".config", "hofii", "backups", timestamp);
+  return path.join(getDefaultConfigDir(), "backups", timestamp);
 }
 
 /**

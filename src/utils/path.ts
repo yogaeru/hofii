@@ -35,15 +35,24 @@ export function getHomedir(): string {
 }
 
 /**
+ * Return the default Hofii configuration directory (`~/.config/hofii`).
+ *
+ * @returns Absolute path to `~/.config/hofii`.
+ */
+export function getDefaultConfigDir(): string {
+  return path.join(getHomedir(), ".config", "hofii");
+}
+
+/**
  * Resolve a configuration directory (appending `config.toml`) or direct TOML file path,
  * verifying that the resolved file exists.
  *
- * @param inputPath - Path to a config directory or TOML file (defaults to `"."`).
+ * @param inputPath - Path to a config directory or TOML file (defaults to `~/.config/hofii`).
  * @returns Object containing `configPath` and its parent `configDir`.
  * @throws {ConfigError} When the path or `config.toml` file does not exist.
  */
 export async function resolveConfigPath(
-  inputPath = ".",
+  inputPath = getDefaultConfigDir(),
 ): Promise<{ configPath: string; configDir: string }> {
   const expanded = expandPath(inputPath);
 

@@ -14,6 +14,7 @@ import { diffConfig } from "#/core/diff";
 import { errorManager } from "#/core/errors";
 import { setHofiEnv } from "#/data/env";
 import type { DiffConfigResponse } from "#/types/core";
+import { getDefaultConfigDir } from "#/utils/path";
 import { packageValidation, symlinkValidation } from "#/utils/validation";
 
 /** Validated configuration, computed diff, and resolved paths returned by `validateCommand`. */
@@ -38,7 +39,7 @@ export interface ValidateCommandOptions {
  * @returns `ValidateResult` on success, or `undefined` if strict validation fails.
  */
 export async function validateCommand(
-  dir = ".",
+  dir = getDefaultConfigDir(),
   options: ValidateCommandOptions = {},
 ): Promise<ValidateResult | undefined> {
   clack.log.step("Validating Configuration");

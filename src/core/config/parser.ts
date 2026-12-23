@@ -13,7 +13,11 @@ import { deepmerge } from "deepmerge-ts";
 import { parse as parseToml } from "smol-toml";
 import * as v from "valibot";
 import { ConfigError } from "#/core/errors";
-import { expandPath, resolveConfigPath } from "#/utils/path";
+import {
+  expandPath,
+  getDefaultConfigDir,
+  resolveConfigPath,
+} from "#/utils/path";
 import { ConfigSchema, type ConfigSymlinks } from "./schema";
 
 /**
@@ -85,7 +89,7 @@ export async function parseConfigTOML(
  * @param inputPath - Configuration directory or TOML file path (defaults to `"."`).
  * @returns Parsed configuration along with the resolved `configPath` and `configDir`.
  */
-export async function loadAndParseConfig(inputPath = ".") {
+export async function loadAndParseConfig(inputPath = getDefaultConfigDir()) {
   const { configPath, configDir } = await resolveConfigPath(inputPath);
   const config = await parseConfigTOML(configPath);
   return { config, configPath, configDir };
