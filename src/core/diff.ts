@@ -11,12 +11,14 @@ import { isDeepStrictEqual } from "node:util";
 import { getMetadata } from "#/data/metadata";
 import type {
   DiffConfigResponse,
+  DiffMimeAppsResponse,
   DiffPackagesResponse,
   DiffRepositoriesResponse,
   DnfRepository,
   FlatpakRepository,
 } from "#/types/core";
 import type { ConfigSchema, ConfigSymlinks } from "./config/schema";
+import { normalizeMimeApps, resolveDefaultsMimeApps } from "./mimeapps";
 import {
   filterPackagesItems,
   type MetadataPackages,
@@ -242,11 +244,27 @@ function diffPackages(
   return { added, removed };
 }
 
+function diffMimeApps(
+  oldMimeApps: Record<string, string> | undefined,
+  newDefaults: ConfigSchema["defaults"],
+): DiffMimeAppsResponse {
+  const prev = normalizeMimeApps(oldMimeApps);
+  const next = resolveDefaultsMimeApps(newDefaults);
+  const added: Record<string, string> = {};
+  for (const [mime, value] of Object.entries(next)) {
+    if (prev[mime] !== value) added[mime] = value;
+  }
+  const removed = Object.keys(prev).filter(
+    (mime) => !Object.hasOwn(next, mime),
+  );
+  return { added, removed };
+}
+
 /**
  * Compare the target configuration against the persisted lock state.
  *
  * @param newConfig - Parsed and validated target configuration.
- * @returns Full diff across symlinks, packages, and repositories.
+ * @returns Full diff across symlinks, packages, repositories, and mimeapps.
  */
 export function diffConfig(newConfig: ConfigSchema): DiffConfigResponse {
   const oldConfig = getMetadata();
@@ -254,11 +272,13 @@ export function diffConfig(newConfig: ConfigSchema): DiffConfigResponse {
   const resSymlinks = diffSymlinks(oldConfig.symlinks, newConfig.symlinks);
   const resPackages = diffPackages(oldConfig.packages, newConfig);
   const repositories = diffRepositories(oldConfig, newConfig);
+  const mimeapps = diffMimeApps(oldConfig.mimeapps, newConfig.defaults);
 
   return {
     symlinks: resSymlinks,
     packages: resPackages,
     repositories,
+    mimeapps,
   };
 }
 
@@ -331,5 +351,19 @@ export function buildDiffString(config: DiffConfigResponse) {
     return lines.join("\n");
   })();
 
-  return [symlinksLines, packagesLines, repositoryLines].join("\n\n");
+  const mimeappsLines = (() => {
+    const lines = ["MIMEAPPS"];
+    for (const [mime, value] of Object.entries(config.mimeapps.added)) {
+      lines.push(`  - [ADDED] ${mime} -> ${value}`);
+    }
+    for (const mime of config.mimeapps.removed) {
+      lines.push(`  - [REMOVED] ${mime}`);
+    }
+    if (lines.length === 1) lines.push("  - No changes to apply with mimeapps");
+    return lines.join("\n");
+  })();
+
+  return [symlinksLines, packagesLines, repositoryLines, mimeappsLines].join(
+    "\n\n",
+  );
 }

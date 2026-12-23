@@ -11,6 +11,7 @@ import path from "node:path";
 import * as clack from "@clack/prompts";
 
 import { runScan } from "#/core/detect";
+import { getMimeAppsPath, parseMimeDefaults } from "#/core/mimeapps";
 import { PACKAGES_MANAGER } from "#/core/package";
 import { deriveRemoteName, getFlatpakRemotes } from "#/core/repository";
 import { getMetadata, getMetadataPath, hasMetadataFile } from "#/data/metadata";
@@ -162,6 +163,35 @@ export async function statusCommand() {
     repoLines.push("  - No tracked repositories");
   }
 
+  const mimeLines: string[] = [];
+  const trackedMime = metadata.mimeapps ?? {};
+  const mimeKeys = Object.keys(trackedMime);
+  if (mimeKeys.length > 0) {
+    let liveMime: Record<string, string> = {};
+    try {
+      liveMime = parseMimeDefaults(
+        await fs.readFile(getMimeAppsPath(), "utf8"),
+      );
+    } catch {
+      // missing mimeapps.list -> all tracked entries reported MISSING
+    }
+    for (const mime of mimeKeys) {
+      const expected = trackedMime[mime];
+      const actual = liveMime[mime];
+      if (!actual) {
+        mimeLines.push(`  - [MISSING] ${mime} (expected ${expected})`);
+      } else if (actual === expected) {
+        mimeLines.push(`  - [OK]      ${mime} -> ${actual}`);
+      } else {
+        mimeLines.push(
+          `  - [DRIFTED] ${mime} (got ${actual}, expected ${expected})`,
+        );
+      }
+    }
+  } else {
+    mimeLines.push("  - No tracked mimeapps");
+  }
+
   clack.note(
     [
       "SYMLINKS",
@@ -172,6 +202,9 @@ export async function statusCommand() {
       "",
       "REPOSITORIES",
       ...repoLines,
+      "",
+      "MIMEAPPS",
+      ...mimeLines,
     ].join("\n"),
     "Tracked State",
   );

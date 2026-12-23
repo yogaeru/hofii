@@ -14,6 +14,7 @@ import { deepmerge } from "deepmerge-ts";
 import { runScan } from "#/core/detect";
 import { buildDiffString } from "#/core/diff";
 import { errorManager } from "#/core/errors";
+import { applyMimeApps } from "#/core/mimeapps";
 import { installPackages } from "#/core/package";
 import { applyRepositories } from "#/core/repository";
 import { applySymlinks } from "#/core/symlink";
@@ -73,6 +74,9 @@ export async function switchCommand(dir = ".") {
     validatedConfig,
   );
   const packageReport = await installPackages(diffValidatedConfig.packages);
+  const mimeReport = await applyMimeApps(diffValidatedConfig.mimeapps, {
+    backupSessionDir,
+  });
 
   setMetadata("general", validatedConfig.general);
   await writeMetadata();
@@ -82,6 +86,7 @@ export async function switchCommand(dir = ".") {
     `Applied symlinks     : ${symlinkReport.applied.length}`,
     `Applied repositories : ${repoReport.applied.length}`,
     `Applied packages     : ${packageReport.applied.length}`,
+    `Applied mimeapps     : ${mimeReport.applied.length}`,
     `Skipped items        : ${warnings.length}`,
   ];
 
