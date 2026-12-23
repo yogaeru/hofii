@@ -1,0 +1,65 @@
+# Fedora minimal daily-driver base
+
+[dnf]
+packages = [
+  # Core CLI & dotfiles
+  "git",
+  "curl",
+  "wget",
+  "neovim",
+  "btop",
+  "fastfetch",
+  "ripgrep",
+  "fd-find",
+  "unzip",
+  "p7zip-plugins",
+  # Networking & Bluetooth
+  "NetworkManager",
+  "NetworkManager-wifi", # Wi-Fi plugin on minimal Fedora installs
+  "bluez",
+  # Wi-Fi firmware (uncomment your chip; check: lspci -nn | grep -iE 'network|wireless')
+  # "iwlwifi-mvm-firmware", # Intel AX200/AX201/AX210/AX211/BE200 (older: iwlwifi-dvm-firmware / iwlegacy-firmware)
+  # "mt7xxx-firmware",      # MediaTek MT7921/MT7922/MT7925
+  # "realtek-firmware",     # Realtek RTL8821CE/RTL8852AE/RTL8852BE
+  # "atheros-firmware",     # Qualcomm Atheros QCA/WCN6855
+  # "brcmfmac-firmware",    # Broadcom / Cypress (older cards may need RPM Fusion broadcom-wl)
+  # Audio (PipeWire)
+  "pipewire",
+  "pipewire-alsa",
+  "pipewire-pulseaudio",
+  "wireplumber",
+  # Firmware & power
+  "fwupd",
+  "power-profiles-daemon",
+  # Fonts & media basics
+  "google-noto-emoji-fonts",
+  "liberation-fonts",
+  "mpv",
+  "wl-clipboard",
+]
+
+[dnf.rpmfusion]
+packages = [
+  "ffmpeg", # from RPM Fusion free (conflicts with ffmpeg-free on fresh Fedora)
+]
+
+[flatpak]
+enabled = true
+scope = "user"
+packages = [
+  # "org.mozilla.firefox",
+  # "com.spotify.Client",
+]
+
+[defaults]
+browser = "firefox.desktop"
+file_manager = "org.gnome.Nautilus.desktop"
+editor = "nvim.desktop"
+image = "org.gnome.Loupe.desktop"
+video = "mpv.desktop"
+audio = "mpv.desktop"
+pdf = "org.gnome.Evince.desktop"
+archive = "org.gnome.FileRoller.desktop"
+
+[defaults.mimeapps]
+# "x-scheme-handler/magnet" = "org.qbittorrent.qBittorrent.desktop"

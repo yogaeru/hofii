@@ -1,0 +1,63 @@
+# Arch Linux minimal daily-driver base
+
+[pacman]
+aur_helper = "paru" # or "yay"
+packages = [
+  # Core CLI & dotfiles
+  "git",
+  "curl",
+  "wget",
+  "neovim",
+  "btop",
+  "fastfetch",
+  "ripgrep",
+  "fd",
+  "unzip",
+  "7zip",
+  # Networking & Bluetooth
+  "networkmanager",
+  "bluez",
+  "bluez-utils",
+  # Wi-Fi firmware (uncomment your chip; check: lspci -nn | grep -iE 'network|wireless')
+  # "linux-firmware-intel",    # Intel AX200/AX201/AX210/AX211/BE200
+  # "linux-firmware-mediatek", # MediaTek MT7921/MT7922/MT7925
+  # "linux-firmware-realtek",  # Realtek RTL8821CE/RTL8852AE/RTL8852BE
+  # "linux-firmware-atheros",  # Qualcomm Atheros QCA/WCN6855
+  # "linux-firmware-broadcom", # Broadcom / Cypress (older cards may need AUR broadcom-wl)
+  # Audio (PipeWire)
+  "pipewire",
+  "pipewire-alsa",
+  "pipewire-pulse",
+  "wireplumber",
+  # Firmware & power
+  "fwupd",
+  "power-profiles-daemon",
+  # Fonts & media basics
+  "noto-fonts",
+  "noto-fonts-emoji",
+  "ttf-liberation",
+  "ffmpeg",
+  "mpv",
+  "wl-clipboard", # Wayland clipboard (use xclip on X11)
+]
+
+[flatpak]
+enabled = true
+scope = "user"
+packages = [
+  # "org.mozilla.firefox",
+  # "com.spotify.Client",
+]
+
+[defaults]
+browser = "firefox.desktop"
+file_manager = "org.gnome.Nautilus.desktop"
+editor = "nvim.desktop"
+image = "org.gnome.Loupe.desktop"
+video = "mpv.desktop"
+audio = "mpv.desktop"
+pdf = "org.gnome.Evince.desktop"
+archive = "org.gnome.FileRoller.desktop"
+
+[defaults.mimeapps]
+# "x-scheme-handler/magnet" = "org.qbittorrent.qBittorrent.desktop"

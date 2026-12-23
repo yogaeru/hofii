@@ -1,0 +1,7 @@
+# Intel CPU essentials (Arch Linux)
+
+[pacman]
+packages = [
+  "intel-ucode", # CPU microcode updates (verify bootloader loads it)
+  "thermald",    # Thermal management daemon (recommended for laptops)
+]

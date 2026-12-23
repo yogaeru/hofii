@@ -1,0 +1,14 @@
+# Arch Linux main config — keep only the imports matching your hardware.
+# Hybrid GPU laptop? Include both e.g. ./gpu/intel.toml and ./gpu/nvidia.toml.
+
+[general]
+backup = true
+imports = [
+  "./base.toml",
+  "./cpu/amd.toml",
+  "./gpu/amd.toml",
+]
+
+# [[symlinks]]
+# source = "./config/nvim"
+# target = "~/.config/nvim"

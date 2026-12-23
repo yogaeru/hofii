@@ -1,0 +1,6 @@
+# AMD CPU essentials (Arch Linux)
+
+[pacman]
+packages = [
+  "amd-ucode", # CPU microcode updates (verify bootloader loads it)
+]

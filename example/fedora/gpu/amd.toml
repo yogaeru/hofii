@@ -1,0 +1,13 @@
+# AMD GPU (Fedora)
+
+[dnf]
+packages = [
+  "mesa-dri-drivers",
+  "mesa-vulkan-drivers",
+  "libva-utils",
+]
+
+[dnf.rpmfusion]
+packages = [
+  "mesa-va-drivers-freeworld", # H.264/HEVC VA-API from RPM Fusion free
+]

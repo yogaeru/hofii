@@ -1,0 +1,14 @@
+# Intel GPU (Fedora)
+# intel-media-driver is for Broadwell (Gen 8)+; use libva-intel-driver for older GPUs.
+
+[dnf]
+packages = [
+  "mesa-dri-drivers",
+  "mesa-vulkan-drivers",
+  "libva-utils",
+]
+
+[dnf.rpmfusion]
+packages = [
+  "intel-media-driver", # from RPM Fusion nonfree
+]

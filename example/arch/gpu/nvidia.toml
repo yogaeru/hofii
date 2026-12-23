@@ -1,0 +1,14 @@
+# NVIDIA GPU (Arch Linux, proprietary stack)
+# nvidia-open-dkms is for Turing (RTX 20xx / GTX 16xx)+.
+# For Maxwell/Pascal/older, replace with nvidia-dkms (or legacy AUR driver).
+
+[pacman]
+packages = [
+  "linux-headers",       # use linux-zen-headers etc. for custom kernels
+  "nvidia-open-dkms",
+  "nvidia-utils",
+  "lib32-nvidia-utils",  # requires [multilib] in /etc/pacman.conf
+  "libva-nvidia-driver", # VA-API bridge for browsers & mpv
+  "egl-wayland",
+  "libva-utils",
+]

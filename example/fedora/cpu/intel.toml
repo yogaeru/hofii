@@ -1,0 +1,7 @@
+# Intel CPU essentials (Fedora)
+
+[dnf]
+packages = [
+  "microcode_ctl", # Intel & AMD CPU microcode on Fedora
+  "thermald",      # Thermal management daemon (recommended for laptops)
+]

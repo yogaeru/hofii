@@ -1,0 +1,14 @@
+# NVIDIA GPU (Fedora, proprietary stack)
+# If Secure Boot is enabled, enroll RPM Fusion's MOK key before rebooting.
+
+[dnf]
+packages = [
+  "libva-nvidia-driver", # VA-API bridge (Fedora repo)
+  "libva-utils",
+]
+
+[dnf.rpmfusion]
+packages = [
+  "akmod-nvidia",             # from RPM Fusion nonfree
+  "xorg-x11-drv-nvidia-cuda", # CUDA / NVDEC / NVENC support
+]

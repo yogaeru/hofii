@@ -1,0 +1,11 @@
+# AMD GPU (Arch Linux)
+# libva-mesa-driver and mesa-vdpau are merged into `mesa`.
+
+[pacman]
+packages = [
+  "mesa",
+  "lib32-mesa",          # requires [multilib] in /etc/pacman.conf
+  "vulkan-radeon",
+  "lib32-vulkan-radeon",
+  "libva-utils",         # provides `vainfo`
+]

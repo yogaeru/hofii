@@ -1,0 +1,13 @@
+# Intel GPU (Arch Linux)
+# intel-media-driver is for Broadwell (Gen 8)+; use libva-intel-driver for older GPUs.
+
+[pacman]
+packages = [
+  "mesa",
+  "lib32-mesa",         # requires [multilib] in /etc/pacman.conf
+  "vulkan-intel",
+  "lib32-vulkan-intel",
+  "intel-media-driver", # VA-API video decode/encode
+  "libva-utils",        # provides `vainfo`
+  "intel-gpu-tools",    # provides `intel_gpu_top`
+]
