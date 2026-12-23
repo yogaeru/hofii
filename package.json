@@ -15,6 +15,7 @@
   ],
   "scripts": {
     "dev": "tsx src/cli.ts",
+    "init": "tsx src/cli.ts init",
     "scan": "tsx src/cli.ts scan",
     "validate": "tsx src/cli.ts validate",
     "diff": "tsx src/cli.ts diff",

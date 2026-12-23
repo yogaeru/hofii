@@ -10,6 +10,7 @@
 
 import cac from "cac";
 import { diffCommand } from "#/commands/diff";
+import { initCommand } from "#/commands/init";
 import { scanCommand } from "#/commands/scan";
 import { statusCommand } from "#/commands/status";
 import { switchCommand } from "#/commands/switch";
@@ -21,6 +22,12 @@ import pkg from "../package.json" with { type: "json" };
 const HofiiCli = cac("hofii");
 HofiiCli.version(pkg.version);
 
+HofiiCli.command("init [dir]", "Interactively create config.toml")
+  .alias("i")
+  .action(async (dir?: string) => {
+    await initCommand(dir);
+  });
+
 HofiiCli.command("scan", "Detect system environment")
   .alias("s")
   .action(async () => {
@@ -29,13 +36,13 @@ HofiiCli.command("scan", "Detect system environment")
 
 HofiiCli.command("validate [dir]", "Validate configuration files")
   .alias("v")
-  .action(async (dir = ".") => {
+  .action(async (dir?: string) => {
     await validateCommand(dir);
   });
 
 HofiiCli.command("diff [dir]", "Show pending changes without applying")
   .alias("d")
-  .action(async (dir = ".") => {
+  .action(async (dir?: string) => {
     await diffCommand(dir);
   });
 
@@ -47,7 +54,7 @@ HofiiCli.command("status", "Inspect system state against lock file")
 
 HofiiCli.command("switch [dir]", "Switch to new configuration")
   .alias("sw")
-  .action(async (dir = ".") => {
+  .action(async (dir?: string) => {
     await switchCommand(dir);
   });
 
