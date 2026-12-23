@@ -111,3 +111,53 @@ test("ConfigSchema accepts URL string arrays for remotes and rejects sudo on sym
     v.ValiError,
   );
 });
+
+test("ConfigSchema and parseConfigTOML support DNF repo packages and booleans", async () => {
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "hofii-dnf-cfg-"));
+  try {
+    await fs.writeFile(
+      path.join(tmpDir, "config.toml"),
+      `
+[dnf]
+packages = ["git"]
+terra = true
+
+[dnf.rpmfusion]
+packages = ["ffmpeg", "vlc"]
+
+[[dnf.copr]]
+repo = "atim/lazygit"
+packages = ["lazygit"]
+
+[[dnf.copr]]
+repo = "owner/empty"
+`,
+      "utf8",
+    );
+
+    const parsed = await parseConfigTOML(path.join(tmpDir, "config.toml"));
+    assert.equal(parsed.dnf?.terra, true);
+    assert.deepEqual(parsed.dnf?.rpmfusion, { packages: ["ffmpeg", "vlc"] });
+    assert.deepEqual(parsed.dnf?.copr, [
+      { repo: "atim/lazygit", packages: ["lazygit"] },
+      { repo: "owner/empty" },
+    ]);
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
+
+  assert.throws(
+    () =>
+      v.parse(ConfigSchema, {
+        dnf: { rpmfusion: { package: ["ffmpeg"] } },
+      }),
+    v.ValiError,
+  );
+  assert.throws(
+    () =>
+      v.parse(ConfigSchema, {
+        dnf: { copr: [{ repo: "not-a-copr", packages: ["pkg"] }] },
+      }),
+    v.ValiError,
+  );
+});

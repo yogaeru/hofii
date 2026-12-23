@@ -4,9 +4,10 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { diffConfig } from "#/core/diff";
+import { buildDiffString, diffConfig } from "#/core/diff";
 import { errorManager } from "#/core/errors";
 import { installPackages } from "#/core/package";
+import { DNF_REPO_IDS } from "#/core/repository";
 import { applySymlinks } from "#/core/symlink";
 import { setHofiEnv } from "#/data/env";
 import { getMetadata, resetMetadata } from "#/data/metadata";
@@ -128,4 +129,107 @@ test("installPackages falls back to per-package retry and only records installed
   assert.equal(report.skipped[0]?.item, "FakePacman:bad-pkg");
   assert.deepEqual(getMetadata().packages?.pacman?.items, ["git", "neovim"]);
   assert.equal(installedCalls.length, 4); // 1 batch + 3 single retries
+});
+
+test("diffConfig resolves DNF repo packages, respects enabled=false, and deduplicates copr", () => {
+  resetMetadata();
+  const diff = diffConfig({
+    dnf: {
+      packages: ["git", "zed"],
+      rpmfusion: { enabled: false, packages: ["ffmpeg"] },
+      terra: { packages: ["zed", "ghostty"] },
+      copr: [
+        "owner/a",
+        { repo: "owner/a", packages: ["tool-a"] },
+        { repo: "@group/b", packages: ["tool-b"] },
+      ],
+    },
+  });
+
+  assert.deepEqual(diff.repositories.dnf.added, [
+    { name: "terra", kind: "terra" },
+    { name: "copr:owner/a", kind: "copr" },
+    { name: "copr:@group/b", kind: "copr" },
+  ]);
+  assert.deepEqual(diff.packages.added.dnf?.items, [
+    "git",
+    "zed",
+    "ghostty",
+    "tool-a",
+    "tool-b",
+  ]);
+  assert.deepEqual(diff.packages.added.dnf?.repos, {
+    zed: [...DNF_REPO_IDS.terra],
+    ghostty: [...DNF_REPO_IDS.terra],
+    "tool-a": ["copr:copr.fedorainfracloud.org:owner:a"],
+    "tool-b": ["copr:copr.fedorainfracloud.org:group_group:b"],
+  });
+
+  const formatted = buildDiffString(diff);
+  assert.match(formatted, /\[ADDED\] \(dnf\) -> git\n/);
+  assert.match(formatted, /\[ADDED\] \(dnf\) -> zed \[--repo=terra\]/);
+  assert.match(
+    formatted,
+    /\[ADDED\] \(dnf\) -> tool-b \[--repo=copr:copr\.fedorainfracloud\.org:group_group:b\]/,
+  );
+});
+
+test("installPackages groups DNF installs by repo and retries failures with the same repo flags", async () => {
+  resetMetadata();
+  errorManager.clearWarnings();
+  setHofiEnv("packageManager", "dnf");
+  setHofiEnv("flatpak", false);
+
+  const calls: Array<{ pkgs: string[]; repos?: string[] }> = [];
+  const fakeDnf: PackageManager = {
+    name: "FakeDNF",
+    async syncDatabase() {},
+    async getInstalledPackages() {
+      return [];
+    },
+    async install(
+      packages: string[],
+      _scope?: "user" | "system",
+      repos?: string[],
+    ) {
+      calls.push({ pkgs: packages, repos });
+      if (packages.includes("bad-rpm")) {
+        throw new Error("no match for bad-rpm");
+      }
+    },
+    async remove() {},
+    async checkAvailablePackages() {
+      return { available: [], missing: [] };
+    },
+  } as unknown as PackageManager;
+
+  const report = await installPackages(
+    {
+      added: {
+        dnf: {
+          items: ["git", "ffmpeg", "bad-rpm", "zed"],
+          repos: {
+            ffmpeg: [...DNF_REPO_IDS.rpmfusion],
+            "bad-rpm": [...DNF_REPO_IDS.rpmfusion],
+            zed: [...DNF_REPO_IDS.terra],
+          },
+        },
+      },
+      removed: {},
+    },
+    { managers: { dnf: fakeDnf } },
+  );
+
+  assert.deepEqual(calls, [
+    { pkgs: ["git"], repos: undefined },
+    { pkgs: ["ffmpeg", "bad-rpm"], repos: [...DNF_REPO_IDS.rpmfusion] },
+    { pkgs: ["ffmpeg"], repos: [...DNF_REPO_IDS.rpmfusion] },
+    { pkgs: ["bad-rpm"], repos: [...DNF_REPO_IDS.rpmfusion] },
+    { pkgs: ["zed"], repos: [...DNF_REPO_IDS.terra] },
+  ]);
+  assert.deepEqual(report.applied, ["git", "ffmpeg", "zed"]);
+  assert.equal(report.skipped.length, 1);
+  assert.deepEqual(getMetadata().packages?.dnf, {
+    items: ["git", "ffmpeg", "zed"],
+  });
 });
