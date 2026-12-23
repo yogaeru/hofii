@@ -196,6 +196,34 @@ target = "~/.config/nvim"   # Target path (~ expands to $HOME)
 
 Existing targets are backed up under `~/.config/hofii/backups/<timestamp>/` when `general.backup = true`.
 
+### Default Applications (`mimeapps.list`)
+
+Configure friendly default app categories under `[defaults]` (mapped automatically
+to XDG MIME types) and optionally override or add raw entries under
+`[defaults.mimeapps]`, which are merged on top. Changes apply only to
+`[Default Applications]` in `$XDG_CONFIG_HOME/mimeapps.list` (fallback
+`~/.config/mimeapps.list`), preserving other sections, comments, and unmanaged
+entries.
+
+Supported categories: `browser`, `file_manager`, `editor`, `image`, `video`,
+`audio`, `pdf`, `archive`. Each accepts a `.desktop` string or fallback array.
+
+```toml
+[defaults]
+browser = "firefox.desktop"
+file_manager = "org.gnome.Nautilus.desktop"
+editor = "nvim.desktop"
+image = "loupe.desktop"
+video = ["mpv.desktop", "vlc.desktop"]
+audio = "rhythmbox.desktop"
+pdf = "org.gnome.Evince.desktop"
+archive = "org.gnome.FileRoller.desktop"
+
+[defaults.mimeapps]
+"text/html" = "zen.desktop" # overrides browser's text/html mapping
+"x-scheme-handler/magnet" = "org.qbittorrent.qBittorrent.desktop"
+```
+
 ### Packages
 
 #### Pacman and AUR
