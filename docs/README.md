@@ -12,5 +12,5 @@ confirmation, and applies the changes that are supported by the current host.
 - [Symlinks](./symlinks.md) — mapping repository files into the home directory
 - [Packages](./packages.md) — pacman/AUR, DNF, and Flatpak packages and repositories
 
-The [example configuration](../example/config.toml) demonstrates all supported
-package-manager sections.
+The [example configurations](../example/README.md) demonstrate Arch and Fedora
+setups with modular CPU/GPU profiles.
