@@ -16,8 +16,67 @@ import type {
   FlatpakRepository,
 } from "#/types/core";
 import { spawn } from "#/utils/spawn";
-import type { ConfigDnf, ConfigFlatpak } from "./config/schema";
+import type {
+  ConfigDnf,
+  ConfigFlatpak,
+  DnfCoprEntry,
+  DnfRepoOption,
+} from "./config/schema";
 import { type ExecutionReport, errorManager, type SkipEntry } from "./errors";
+
+/** Built-in DNF repository IDs passed to `dnf --repo=...`. */
+export const DNF_REPO_IDS = {
+  rpmfusion: [
+    "rpmfusion-free",
+    "rpmfusion-free-updates",
+    "rpmfusion-nonfree",
+    "rpmfusion-nonfree-updates",
+  ],
+  terra: ["terra"],
+} as const;
+
+export function coprRepoId(copr: string): string {
+  const [owner = "", project = ""] = copr.split("/");
+  return `copr:copr.fedorainfracloud.org:${owner.replace(/^@/, "group_")}:${project}`;
+}
+
+export function isDnfRepoEnabled(entry: DnfRepoOption | undefined): boolean {
+  return typeof entry === "boolean"
+    ? entry
+    : entry !== undefined && (entry.enabled ?? true);
+}
+
+export function getCoprRepo(entry: DnfCoprEntry): string {
+  return typeof entry === "string" ? entry : entry.repo;
+}
+
+export function collectDnfPackages(dnf: ConfigDnf | undefined): {
+  packages: string[];
+  repos: Record<string, string[]>;
+} {
+  const packages: string[] = [...(dnf?.packages ?? [])];
+  const repos: Record<string, string[]> = {};
+  const add = (list: string[] | undefined, repoIds: readonly string[]) => {
+    for (const raw of list ?? []) {
+      const pkg = raw.trim();
+      if (!pkg) continue;
+      packages.push(pkg);
+      repos[pkg] = [...repoIds];
+    }
+  };
+  if (isDnfRepoEnabled(dnf?.rpmfusion) && typeof dnf?.rpmfusion === "object") {
+    add(dnf.rpmfusion.packages, DNF_REPO_IDS.rpmfusion);
+  }
+  if (isDnfRepoEnabled(dnf?.terra) && typeof dnf?.terra === "object") {
+    add(dnf.terra.packages, DNF_REPO_IDS.terra);
+  }
+  for (const entry of dnf?.copr ?? []) {
+    if (typeof entry === "object") {
+      add(entry.packages, [coprRepoId(entry.repo)]);
+    }
+  }
+  return { packages, repos };
+}
 
 /** Default Flathub repository URL used when Flatpak is enabled without explicit remotes. */
 export const DEFAULT_FLATHUB_URL =
@@ -336,7 +395,7 @@ async function applyDnf(
     applied.delete(key);
   }
 
-  const next: ConfigDnf = {
+  const next = {
     rpmfusion: applied.has("rpmfusion"),
     terra: applied.has("terra"),
     copr: [...applied.values()]
