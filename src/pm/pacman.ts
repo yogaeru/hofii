@@ -47,7 +47,11 @@ export abstract class Pacman {
    * @param packages - Package names to install.
    * @param _scope - Unused (Pacman operates system-wide).
    */
-  static async install(packages: string[], _scope?: "user" | "system") {
+  static async install(
+    packages: string[],
+    _scope?: "user" | "system",
+    _repos?: string[],
+  ) {
     if (packages.length <= 0) return;
 
     const aurHelper = getHofiEnv("helperAur");
@@ -94,6 +98,7 @@ export abstract class Pacman {
   static async checkAvailablePackages(
     packages: string[],
     _scope?: "user" | "system",
+    _repos?: string[],
   ): Promise<PackageAvailabilityResult> {
     const unique = [...new Set(packages.map((p) => p.trim()).filter(Boolean))];
     if (unique.length === 0) return { available: [], missing: [] };

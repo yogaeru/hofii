@@ -45,11 +45,24 @@ export abstract class DNF {
    * @param packages - Package names to install.
    * @param _scope - Unused (DNF operates system-wide).
    */
-  static async install(packages: string[], _scope?: "user" | "system") {
+  static async install(
+    packages: string[],
+    _scope?: "user" | "system",
+    repos?: string[],
+  ) {
     if (packages.length <= 0) return;
 
+    const repoArgs = (repos ?? []).map((repo) => `--repo=${repo}`);
     await spawn({
-      cmd: ["sudo", "dnf", "install", "-y", "-q", ...new Set(packages)],
+      cmd: [
+        "sudo",
+        "dnf",
+        "install",
+        "-y",
+        "-q",
+        ...repoArgs,
+        ...new Set(packages),
+      ],
       errMsg: "Failed to install packages dnf",
     });
   }
@@ -80,16 +93,19 @@ export abstract class DNF {
   static async checkAvailablePackages(
     packages: string[],
     _scope?: "user" | "system",
+    repos?: string[],
   ): Promise<PackageAvailabilityResult> {
     const unique = [...new Set(packages.map((p) => p.trim()).filter(Boolean))];
     if (unique.length === 0) return { available: [], missing: [] };
 
+    const repoArgs = (repos ?? []).map((repo) => `--repo=${repo}`);
     try {
       const { stdout, stderr, exitCode } = await spawn({
         cmd: [
           "dnf",
           "repoquery",
           "--available",
+          ...repoArgs,
           "--qf",
           "%{name}\n",
           ...unique,

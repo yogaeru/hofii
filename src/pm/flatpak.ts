@@ -66,7 +66,11 @@ export abstract class Flatpak {
    * @param packages - Flatpak application IDs to install.
    * @param scope - Installation scope (defaults to `"system"`).
    */
-  static async install(packages: string[], scope: FlatpakScope = "system") {
+  static async install(
+    packages: string[],
+    scope: FlatpakScope = "system",
+    _repos?: string[],
+  ) {
     if (packages.length <= 0) return;
 
     if (scope === "user") {
@@ -115,6 +119,7 @@ export abstract class Flatpak {
   static async checkAvailablePackages(
     packages: string[],
     scope: FlatpakScope = "system",
+    _repos?: string[],
   ): Promise<PackageAvailabilityResult> {
     const unique = [...new Set(packages.map((p) => p.trim()).filter(Boolean))];
     if (unique.length === 0) return { available: [], missing: [] };
