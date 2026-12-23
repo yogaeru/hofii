@@ -42,9 +42,16 @@ export interface DiffRepositoriesResponse {
   };
 }
 
-/** Complete configuration diff across symlinks, packages, and repositories. */
+/** Computed `mimeapps.list` `[Default Applications]` additions/updates and removals. */
+export interface DiffMimeAppsResponse {
+  added: Record<string, string>;
+  removed: string[];
+}
+
+/** Complete configuration diff across symlinks, packages, repositories, and mimeapps. */
 export interface DiffConfigResponse {
   symlinks: DiffSymlinksResponse;
   packages: DiffPackagesResponse;
   repositories: DiffRepositoriesResponse;
+  mimeapps: DiffMimeAppsResponse;
 }

@@ -73,6 +73,36 @@ const SymlinkObject = v.strictObject({
   target: v.string(),
 });
 
+/** XDG MIME type key (e.g. `text/html`, `x-scheme-handler/http`). */
+const MimeType = v.pipe(v.string(), v.regex(/^[^/\s=]+\/[^/\s=]+$/));
+
+/** Desktop entry filename without whitespace (e.g. `firefox.desktop`). */
+const DesktopEntry = v.pipe(v.string(), v.regex(/^\S+$/));
+
+/** Single `.desktop` handler or non-empty fallback list. */
+const MimeHandler = v.union([
+  DesktopEntry,
+  v.pipe(v.array(DesktopEntry), v.minLength(1)),
+]);
+
+/** Mapping of MIME types to default `.desktop` handler(s) in `mimeapps.list`. */
+const MimeApps = v.record(MimeType, MimeHandler);
+
+/** User-friendly default app categories merged with optional raw `mimeapps` overrides. */
+const Defaults = v.partial(
+  v.strictObject({
+    browser: MimeHandler,
+    file_manager: MimeHandler,
+    editor: MimeHandler,
+    image: MimeHandler,
+    video: MimeHandler,
+    audio: MimeHandler,
+    pdf: MimeHandler,
+    archive: MimeHandler,
+    mimeapps: MimeApps,
+  }),
+);
+
 /** Root strict configuration schema validated against parsed TOML files. */
 export const ConfigSchema = v.partial(
   v.strictObject({
@@ -81,6 +111,7 @@ export const ConfigSchema = v.partial(
     flatpak: Flatpak,
     dnf: Dnf,
     symlinks: v.array(SymlinkObject),
+    defaults: Defaults,
   }),
 );
 
@@ -95,4 +126,6 @@ export type RemoteUrl = v.InferOutput<typeof RemoteUrl>;
 
 export type ConfigSymlinks = ConfigSchema["symlinks"];
 export type SymlinkObject = v.InferOutput<typeof SymlinkObject>;
+export type ConfigDefaults = ConfigSchema["defaults"];
+export type ConfigMimeApps = v.InferOutput<typeof MimeApps>;
 export type PackageItems = string[];
