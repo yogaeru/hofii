@@ -16,7 +16,12 @@ type ConfigBase = Omit<ConfigSchema, "general" | "pacman" | "flatpak" | "dnf">;
 type Config = ConfigBase & {
   general?: ConfigSchema["general"];
   flatpak?: Omit<NonNullable<ConfigSchema["flatpak"]>, "packages">;
-  dnf?: Omit<NonNullable<ConfigSchema["dnf"]>, "packages">;
+  dnf?: {
+    rpmfusion?: boolean;
+    terra?: boolean;
+    copr?: string[];
+    remotes?: string[];
+  };
   packages?: Partial<MetadataPackages>;
 };
 

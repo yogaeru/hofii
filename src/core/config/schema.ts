@@ -28,13 +28,33 @@ const Flatpak = v.partial(
   }),
 );
 
+const CoprId = v.pipe(v.string(), v.regex(/^[^/ \t\n]+\/[^/ \t\n]+$/));
+
+/** Optional built-in DNF repo toggle or object with optional repo-scoped packages. */
+const DnfRepoOption = v.union([
+  v.boolean(),
+  v.strictObject({
+    enabled: v.optional(v.boolean()),
+    packages: v.optional(v.array(v.string())),
+  }),
+]);
+
+/** COPR entry as `"owner/project"` or `{ repo, packages? }`. */
+const DnfCoprEntry = v.union([
+  CoprId,
+  v.strictObject({
+    repo: CoprId,
+    packages: v.optional(v.array(v.string())),
+  }),
+]);
+
 /** Fedora/DNF configuration section (packages, built-in repos, COPR, custom URLs). */
 const Dnf = v.partial(
   v.object({
     packages: v.array(v.string()),
-    rpmfusion: v.boolean(),
-    terra: v.boolean(),
-    copr: v.array(v.pipe(v.string(), v.regex(/^[^/ \t\n]+\/[^/ \t\n]+$/))),
+    rpmfusion: DnfRepoOption,
+    terra: DnfRepoOption,
+    copr: v.array(DnfCoprEntry),
     remotes: v.array(RemoteUrl),
   }),
 );
@@ -69,6 +89,8 @@ export type ConfigGeneral = ConfigSchema["general"];
 export type ConfigPacman = ConfigSchema["pacman"];
 export type ConfigFlatpak = ConfigSchema["flatpak"];
 export type ConfigDnf = ConfigSchema["dnf"];
+export type DnfRepoOption = v.InferOutput<typeof DnfRepoOption>;
+export type DnfCoprEntry = v.InferOutput<typeof DnfCoprEntry>;
 export type RemoteUrl = v.InferOutput<typeof RemoteUrl>;
 
 export type ConfigSymlinks = ConfigSchema["symlinks"];
