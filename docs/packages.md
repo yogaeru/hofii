@@ -31,7 +31,7 @@ remotes = [
   "https://example.com/custom.repo",
 ]
 
-# Optional: attach repo-specific packages (installed with `dnf install --repo=...`)
+# Optional: attach repo-specific packages (installed with `dnf install --enablerepo=...`)
 [dnf.rpmfusion]
 enable = true # optional, defaults to true
 packages = ["ffmpeg"]
@@ -45,7 +45,9 @@ the built-in RPM Fusion or Terra repositories (as a boolean or table with
 optional `enable` and `packages`), enable COPR projects (as `"owner/project"`
 or `{ repo, packages? }` / `[[dnf.copr]]`), or add a custom repository URL.
 Packages declared inside `rpmfusion`, `terra`, or `copr` are installed with
-`--repo=...`; packages listed under `[dnf].packages` remain optional and
+`--enablerepo=...` (keeping other enabled repositories available for
+dependency resolution, though it does not strictly force priority over another
+enabled repo providing the same package); packages listed under `[dnf].packages`
 install normally. DNF operations use `sudo`.
 
 ## Flatpak
