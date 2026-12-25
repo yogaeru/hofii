@@ -24,7 +24,7 @@ import type {
 } from "./config/schema";
 import { type ExecutionReport, errorManager, type SkipEntry } from "./errors";
 
-/** Built-in DNF repository IDs passed to `dnf --repo=...`. */
+/** Built-in DNF repository IDs passed to `dnf --enablerepo=...`. */
 export const DNF_REPO_IDS = {
   rpmfusion: [
     "rpmfusion-free",

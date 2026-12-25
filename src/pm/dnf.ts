@@ -52,7 +52,7 @@ export abstract class DNF {
   ) {
     if (packages.length <= 0) return;
 
-    const repoArgs = (repos ?? []).map((repo) => `--repo=${repo}`);
+    const repoArgs = (repos ?? []).map((repo) => `--enablerepo=${repo}`);
     await spawn({
       cmd: [
         "sudo",
@@ -98,7 +98,7 @@ export abstract class DNF {
     const unique = [...new Set(packages.map((p) => p.trim()).filter(Boolean))];
     if (unique.length === 0) return { available: [], missing: [] };
 
-    const repoArgs = (repos ?? []).map((repo) => `--repo=${repo}`);
+    const repoArgs = (repos ?? []).map((repo) => `--enablerepo=${repo}`);
     try {
       const { stdout, stderr, exitCode } = await spawn({
         cmd: [

@@ -31,7 +31,7 @@ export type MetadataPackages = {
 };
 
 /**
- * Group package names by their optional `--repo` list (preserving order).
+ * Group package names by their optional `--enablerepo` list (preserving order).
  */
 export function groupByRepo(
   items: string[],

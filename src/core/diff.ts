@@ -314,7 +314,9 @@ export function buildDiffString(config: DiffConfigResponse) {
     for (const [manager, packageObject] of Object.entries(added)) {
       for (const item of packageObject.items) {
         const repos = packageObject.repos?.[item];
-        const suffix = repos?.length ? ` [--repo=${repos.join(",")}]` : "";
+        const suffix = repos?.length
+          ? ` [--enablerepo=${repos.join(",")}]`
+          : "";
         lines.push(`  - [ADDED] (${manager}) -> ${item}${suffix}`);
       }
     }
