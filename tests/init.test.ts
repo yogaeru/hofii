@@ -58,7 +58,7 @@ test("generateInitConfig produces schema-valid TOML for Arch and Fedora profiles
     archParsed.pacman?.packages?.filter((p) => p === "libva-utils").length,
     1,
   );
-  assert.equal(archParsed.flatpak?.enabled, true);
+  assert.equal(archParsed.flatpak?.enable, true);
 
   const fedoraToml = generateInitConfig({
     distro: "fedora",
@@ -77,15 +77,17 @@ test("generateInitConfig produces schema-valid TOML for Arch and Fedora profiles
     1,
   );
   assert.equal(typeof fedoraParsed.dnf?.rpmfusion, "object");
+  assert.equal(fedoraParsed.dnf?.terra, true);
   if (typeof fedoraParsed.dnf?.rpmfusion === "object") {
     assert.deepEqual(fedoraParsed.dnf.rpmfusion.packages, [
-      "ffmpeg",
       "mesa-va-drivers-freeworld",
       "akmod-nvidia",
       "xorg-x11-drv-nvidia-cuda",
     ]);
   }
-  assert.equal(fedoraParsed.flatpak, undefined);
+  assert.equal(fedoraParsed.flatpak?.enable, false);
+  assert.equal(fedoraParsed.defaults, undefined);
+  assert.equal(archParsed.defaults, undefined);
 });
 
 test("getDefaultConfigDir points to ~/.config/hofii", () => {

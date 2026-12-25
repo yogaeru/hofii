@@ -74,7 +74,7 @@ test("parseConfigTOML detects circular imports", async () => {
 test("ConfigSchema accepts URL string arrays for remotes and rejects sudo on symlinks", () => {
   const valid = v.parse(ConfigSchema, {
     flatpak: {
-      enabled: true,
+      enable: true,
       scope: "user",
       remotes: ["https://flathub.org/repo/flathub.flatpakrepo"],
     },

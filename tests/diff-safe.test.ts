@@ -16,7 +16,7 @@ import type { PackageManager } from "#/pm";
 test("diffConfig tracks URL-based remotes and flatpak default Flathub", () => {
   resetMetadata();
   const diff = diffConfig({
-    flatpak: { enabled: true, scope: "user", packages: ["org.gnome.gitg"] },
+    flatpak: { enable: true, scope: "user", packages: ["org.gnome.gitg"] },
     dnf: {
       rpmfusion: true,
       remotes: ["https://example.com/custom.repo"],
@@ -131,12 +131,12 @@ test("installPackages falls back to per-package retry and only records installed
   assert.equal(installedCalls.length, 4); // 1 batch + 3 single retries
 });
 
-test("diffConfig resolves DNF repo packages, respects enabled=false, and deduplicates copr", () => {
+test("diffConfig resolves DNF repo packages, respects enable=false, and deduplicates copr", () => {
   resetMetadata();
   const diff = diffConfig({
     dnf: {
       packages: ["git", "zed"],
-      rpmfusion: { enabled: false, packages: ["ffmpeg"] },
+      rpmfusion: { enable: false, packages: ["ffmpeg"] },
       terra: { packages: ["zed", "ghostty"] },
       copr: [
         "owner/a",
