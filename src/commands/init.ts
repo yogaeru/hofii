@@ -252,43 +252,34 @@ export function generateInitConfig(selection: InitSelection): string {
       ...(selection.cpu ? FEDORA_CPU[selection.cpu] : []),
       ...selection.gpus.flatMap((gpu) => FEDORA_GPU[gpu].dnf),
     ];
-    const rpmfusionPackages = [
-      "ffmpeg",
-      ...selection.gpus.flatMap((gpu) => FEDORA_GPU[gpu].rpmfusion),
-    ];
-    lines.push(
-      "[dnf]",
-      `packages = ${formatTomlArray(dnfPackages)}`,
-      "",
-      "[dnf.rpmfusion]",
-      `packages = ${formatTomlArray(rpmfusionPackages)}`,
-      "",
+    const rpmfusionPackages = selection.gpus.flatMap(
+      (gpu) => FEDORA_GPU[gpu].rpmfusion,
     );
-  }
-
-  if (selection.flatpak) {
-    lines.push(
-      "[flatpak]",
-      "enabled = true",
-      'scope = "user"',
-      "packages = []",
-      "",
-    );
+    lines.push("[dnf]", "terra = true");
+    if (rpmfusionPackages.length === 0) {
+      lines.push(
+        "rpmfusion = true",
+        "# Full ffmpeg conflicts with ffmpeg-free on fresh Fedora; swap manually if needed:",
+        "# sudo dnf swap ffmpeg-free ffmpeg --allowerasing",
+      );
+    }
+    lines.push(`packages = ${formatTomlArray(dnfPackages)}`, "");
+    if (rpmfusionPackages.length > 0) {
+      lines.push(
+        "[dnf.rpmfusion]",
+        "# Full ffmpeg conflicts with ffmpeg-free on fresh Fedora; swap manually if needed:",
+        "# sudo dnf swap ffmpeg-free ffmpeg --allowerasing",
+        `packages = ${formatTomlArray(rpmfusionPackages)}`,
+        "",
+      );
+    }
   }
 
   lines.push(
-    "[defaults]",
-    'browser = "firefox.desktop"',
-    'file_manager = "org.gnome.Nautilus.desktop"',
-    'editor = "nvim.desktop"',
-    'image = "org.gnome.Loupe.desktop"',
-    'video = "mpv.desktop"',
-    'audio = "mpv.desktop"',
-    'pdf = "org.gnome.Evince.desktop"',
-    'archive = "org.gnome.FileRoller.desktop"',
-    "",
-    "[defaults.mimeapps]",
-    '# "x-scheme-handler/magnet" = "org.qbittorrent.qBittorrent.desktop"',
+    "[flatpak]",
+    `enable = ${selection.flatpak}`,
+    'scope = "user"',
+    "packages = []",
     "",
   );
 
@@ -461,11 +452,11 @@ export async function initCommand(dir = getDefaultConfigDir()) {
 
   const flatpak =
     mode === "auto"
-      ? true
+      ? false
       : exitIfCancelled(
           await clack.confirm({
             message: "Enable Flatpak (user scope)?",
-            initialValue: true,
+            initialValue: false,
           }),
         );
   if (flatpak === undefined) return;
