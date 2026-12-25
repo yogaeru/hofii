@@ -21,7 +21,7 @@ const General = v.partial(
 /** Flatpak configuration section (opt-in, scope, remotes, and app IDs). */
 const Flatpak = v.partial(
   v.object({
-    enabled: v.boolean(),
+    enable: v.boolean(),
     scope: v.picklist(["user", "system"]),
     remotes: v.array(RemoteUrl),
     packages: v.array(v.string()),
@@ -34,7 +34,7 @@ const CoprId = v.pipe(v.string(), v.regex(/^[^/ \t\n]+\/[^/ \t\n]+$/));
 const DnfRepoOption = v.union([
   v.boolean(),
   v.strictObject({
-    enabled: v.optional(v.boolean()),
+    enable: v.optional(v.boolean()),
     packages: v.optional(v.array(v.string())),
   }),
 ]);

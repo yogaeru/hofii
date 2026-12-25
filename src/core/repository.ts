@@ -43,7 +43,7 @@ export function coprRepoId(copr: string): string {
 export function isDnfRepoEnabled(entry: DnfRepoOption | undefined): boolean {
   return typeof entry === "boolean"
     ? entry
-    : entry !== undefined && (entry.enabled ?? true);
+    : entry !== undefined && (entry.enable ?? true);
 }
 
 export function getCoprRepo(entry: DnfCoprEntry): string {
@@ -196,7 +196,7 @@ async function applyFlatpak(
 
   const previous = getMetadata().flatpak;
   const scope = config?.scope ?? previous?.scope ?? "system";
-  const configuredUrls = config?.enabled
+  const configuredUrls = config?.enable
     ? config.remotes?.length
       ? [...new Set(config.remotes)]
       : [DEFAULT_FLATHUB_URL]
@@ -255,7 +255,7 @@ async function applyFlatpak(
   if (stateRemotes.length > 0 || (previous?.remotes?.length ?? 0) > 0) {
     setMetadata("flatpak", {
       ...(config ?? {}),
-      enabled: Boolean(config?.enabled) || stateRemotes.length > 0,
+      enable: Boolean(config?.enable) || stateRemotes.length > 0,
       scope,
       remotes: stateRemotes,
     });
@@ -304,14 +304,16 @@ async function applyDnfRepo(repo: DnfRepository) {
     return;
   }
   if (repo.kind === "terra") {
-    const release = await rpmRelease();
     await spawn({
       cmd: [
         "sudo",
         "dnf",
         "install",
         "-y",
-        `https://github.com/terrapkg/terra/releases/download/10/terra-release-${release}.noarch.rpm`,
+        "--nogpgcheck",
+        "--repofrompath",
+        "terra,https://repos.fyralabs.com/terra$releasever",
+        "terra-release",
       ],
       errMsg: "Failed to enable Terra",
     });

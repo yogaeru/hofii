@@ -42,7 +42,7 @@ import {
 function configuredFlatpakRemotes(
   config: ConfigSchema["flatpak"],
 ): FlatpakRepository[] {
-  if (!config?.enabled) return [];
+  if (!config?.enable) return [];
   const urls = config.remotes?.length
     ? [...new Set(config.remotes)]
     : [DEFAULT_FLATHUB_URL];
@@ -96,7 +96,7 @@ function diffRepositories(
   oldConfig: ReturnType<typeof getMetadata>,
   newConfig: ConfigSchema,
 ): DiffRepositoriesResponse {
-  const oldRemotes: FlatpakRepository[] = oldConfig.flatpak?.enabled
+  const oldRemotes: FlatpakRepository[] = oldConfig.flatpak?.enable
     ? (oldConfig.flatpak.remotes ?? []).map((url) => ({
         name: deriveRemoteName(url),
         url,
