@@ -12,6 +12,7 @@ import { applySymlinks } from "#/core/symlink";
 import { setHofiEnv } from "#/data/env";
 import { getMetadata, resetMetadata } from "#/data/metadata";
 import type { PackageManager } from "#/pm";
+import { DNF } from "#/pm/dnf";
 
 test("diffConfig tracks URL-based remotes and flatpak default Flathub", () => {
   resetMetadata();
@@ -167,10 +168,10 @@ test("diffConfig resolves DNF repo packages, respects enable=false, and deduplic
 
   const formatted = buildDiffString(diff);
   assert.match(formatted, /\[ADDED\] \(dnf\) -> git\n/);
-  assert.match(formatted, /\[ADDED\] \(dnf\) -> zed \[--repo=terra\]/);
+  assert.match(formatted, /\[ADDED\] \(dnf\) -> zed \[--enablerepo=terra\]/);
   assert.match(
     formatted,
-    /\[ADDED\] \(dnf\) -> tool-b \[--repo=copr:copr\.fedorainfracloud\.org:group_group:b\]/,
+    /\[ADDED\] \(dnf\) -> tool-b \[--enablerepo=copr:copr\.fedorainfracloud\.org:group_group:b\]/,
   );
 });
 
@@ -232,4 +233,46 @@ test("installPackages groups DNF installs by repo and retries failures with the 
   assert.deepEqual(getMetadata().packages?.dnf, {
     items: ["git", "ffmpeg", "zed"],
   });
+});
+
+test("DNF.install and DNF.checkAvailablePackages pass --enablerepo instead of --repo", async () => {
+  const tmpBin = await fs.mkdtemp(path.join(os.tmpdir(), "hofii-dnf-bin-"));
+  const logFile = path.join(tmpBin, "calls.log");
+  const prevPath = process.env.PATH;
+
+  try {
+    const sudoStub = path.join(tmpBin, "sudo");
+    const dnfStub = path.join(tmpBin, "dnf");
+    await fs.writeFile(sudoStub, '#!/bin/sh\nexec "$@"\n', { mode: 0o755 });
+    await fs.writeFile(
+      dnfStub,
+      `#!/bin/sh\nprintf '%s\\n' "$*" >> "${logFile}"\nif [ "$1" = "repoquery" ]; then printf 'ffmpeg\\n'; fi\n`,
+      { mode: 0o755 },
+    );
+    process.env.PATH = `${tmpBin}:${prevPath ?? ""}`;
+
+    await DNF.install(["ffmpeg"], undefined, [...DNF_REPO_IDS.rpmfusion]);
+    const availability = await DNF.checkAvailablePackages(
+      ["ffmpeg", "missing-pkg"],
+      undefined,
+      ["terra"],
+    );
+
+    assert.deepEqual(availability, {
+      available: ["ffmpeg"],
+      missing: ["missing-pkg"],
+    });
+    const log = await fs.readFile(logFile, "utf8");
+    assert.equal(
+      log,
+      [
+        "install -y -q --enablerepo=rpmfusion-free --enablerepo=rpmfusion-free-updates --enablerepo=rpmfusion-nonfree --enablerepo=rpmfusion-nonfree-updates ffmpeg",
+        "repoquery --available --enablerepo=terra --qf %{name}\n ffmpeg missing-pkg",
+        "",
+      ].join("\n"),
+    );
+  } finally {
+    process.env.PATH = prevPath;
+    await fs.rm(tmpBin, { recursive: true, force: true });
+  }
 });
