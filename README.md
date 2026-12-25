@@ -51,8 +51,8 @@ packages = ["git", "neovim", "base-devel"]
 
 [dnf]
 packages = ["git", "neovim"]
-rpmfusion = true # or [dnf.rpmfusion] with optional `enabled` and `packages`
-terra = false    # or [dnf.terra] with optional `enabled` and `packages`
+rpmfusion = true # or [dnf.rpmfusion] with optional `enable` and `packages`
+terra = false    # or [dnf.terra] with optional `enable` and `packages`
 copr = [
   "owner/project",
   { repo = "atim/lazygit", packages = ["lazygit"] },
@@ -60,7 +60,7 @@ copr = [
 remotes = ["https://example.com/custom.repo"]
 
 [flatpak]
-enabled = true
+enable = true
 scope = "user" # or "system"
 packages = ["com.spotify.Client", "org.telegram.desktop"]
 remotes = ["https://flathub.org/repo/flathub.flatpakrepo"]

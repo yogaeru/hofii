@@ -33,7 +33,7 @@ remotes = [
 
 # Optional: attach repo-specific packages (installed with `dnf install --repo=...`)
 [dnf.rpmfusion]
-enabled = true # optional, defaults to true
+enable = true # optional, defaults to true
 packages = ["ffmpeg"]
 
 [dnf.terra]
@@ -42,7 +42,7 @@ packages = ["zed"]
 
 DNF packages are applied only on a DNF host. DNF repository entries can enable
 the built-in RPM Fusion or Terra repositories (as a boolean or table with
-optional `enabled` and `packages`), enable COPR projects (as `"owner/project"`
+optional `enable` and `packages`), enable COPR projects (as `"owner/project"`
 or `{ repo, packages? }` / `[[dnf.copr]]`), or add a custom repository URL.
 Packages declared inside `rpmfusion`, `terra`, or `copr` are installed with
 `--repo=...`; packages listed under `[dnf].packages` remain optional and
@@ -52,7 +52,7 @@ install normally. DNF operations use `sudo`.
 
 ```toml
 [flatpak]
-enabled = true
+enable = true
 scope = "user" # or "system"
 packages = ["org.gnome.gitg", "org.gnome.Bijiben"]
 remotes = [
@@ -60,7 +60,7 @@ remotes = [
 ]
 ```
 
-Flatpak is opt-in. When `enabled = true` and no remotes are listed, Hofii
+Flatpak is opt-in. When `enable = true` and no remotes are listed, Hofii
 uses Flathub by default. `scope` controls whether packages and remotes are
 managed for the current user or system-wide. System scope may require
 privileges.

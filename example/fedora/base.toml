@@ -39,12 +39,15 @@ packages = [
 ]
 
 [dnf.rpmfusion]
+enable = true
 packages = [
-  "ffmpeg", # from RPM Fusion free (conflicts with ffmpeg-free on fresh Fedora)
+  # Full ffmpeg conflicts with ffmpeg-free on fresh Fedora.
+  # Swap manually instead: sudo dnf swap ffmpeg-free ffmpeg --allowerasing
+  # "ffmpeg",
 ]
 
 [flatpak]
-enabled = true
+enable = true
 scope = "user"
 packages = [
   # "org.mozilla.firefox",

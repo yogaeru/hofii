@@ -42,7 +42,7 @@ packages = [
 ]
 
 [flatpak]
-enabled = true
+enable = true
 scope = "user"
 packages = [
   # "org.mozilla.firefox",
